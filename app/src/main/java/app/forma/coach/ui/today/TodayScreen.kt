@@ -1,89 +1,108 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package app.forma.coach.ui.today
 
-import java.time.LocalDate
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.forma.coach.AppContainer
-import app.forma.coach.data.durationLabel
 import app.forma.coach.data.DailyInsight
 import app.forma.coach.data.Days
+import app.forma.coach.data.MealType
 import app.forma.coach.data.Nutrient
 import app.forma.coach.data.NutrientValues
 import app.forma.coach.data.Profile
 import app.forma.coach.data.TrainingStats
 import app.forma.coach.data.Workout
 import app.forma.coach.data.WorkoutStatus
+import app.forma.coach.data.durationLabel
 import app.forma.coach.data.formatAmount
 import app.forma.coach.data.kgToLb
 import app.forma.coach.data.of
+import app.forma.coach.data.steps
 import app.forma.coach.data.targetFor
 import app.forma.coach.data.total
 import app.forma.coach.data.trainingStats
+import app.forma.coach.data.weightKg
 import app.forma.coach.health.HealthSnapshot
 import app.forma.coach.ui.components.ApiKeyNotice
+import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.ErrorNotice
-import app.forma.coach.ui.components.MacroBar
-import app.forma.coach.ui.components.ProgressBar
-import app.forma.coach.ui.components.RingProgress
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
-import app.forma.coach.ui.components.StatTile
+import app.forma.coach.ui.components.MacroAmount
+import app.forma.coach.ui.components.PrimaryButton
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
+import app.forma.coach.ui.components.SessionBar
+import app.forma.coach.ui.components.Stat
+import app.forma.coach.ui.components.sideInsets
 import app.forma.coach.ui.nav.appViewModel
-import app.forma.coach.ui.theme.LocalDataColors
-import app.forma.coach.ui.theme.NumberStyle
-import java.time.LocalTime
+import app.forma.coach.ui.theme.LocalFormaColors
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,6 +113,8 @@ data class TodayState(
     val profile: Profile = Profile(),
     val totals: NutrientValues = emptyMap(),
     val mealCount: Int = 0,
+    /** Calories of each kind of meal logged today, in the order they are eaten. */
+    val byMeal: List<Pair<MealType, Double>> = emptyList(),
     val stats: TrainingStats? = null,
     val upNext: Workout? = null,
     val doneToday: Workout? = null,
@@ -130,6 +151,9 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
                 profile = profile,
                 totals = meals.map { it.totals }.total(),
                 mealCount = meals.size,
+                byMeal = MealType.entries
+                    .map { type -> type to meals.filter { it.mealType == type }.sumOf { it.totals.of(Nutrient.CALORIES) } }
+                    .filter { it.second > 0 },
                 stats = trainingStats(done, today),
                 upNext = workouts.firstOrNull { it.status == WorkoutStatus.ACTIVE }
                     ?: workouts.firstOrNull { it.status == WorkoutStatus.PLANNED },
@@ -178,321 +202,332 @@ fun TodayScreen(
         onPauseOrDispose { }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    state.today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(greeting(state.profile.name), style = MaterialTheme.typography.headlineMedium)
-            }
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, "Settings") }
-        }
+    val scroll = rememberScrollState()
+    var fieldHeight by remember { mutableIntStateOf(0) }
+    val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val fieldAtTop by remember(statusBar) { derivedStateOf { scroll.value < fieldHeight - statusBar } }
 
-        if (state.loaded && !state.hasKey) ApiKeyNotice(onOpenSettings)
-
-        NutritionCard(state, onOpenMeals) { onAddMeal(Days.todayKey()) }
-        TrainingCard(state, onOpenTrain, onOpenWorkout)
-        InsightCard(state, vm::refreshInsight, onOpenCoach)
-        state.health?.takeIf { !it.isEmpty }?.let { HealthCard(it, state.profile.useImperial) }
-    }
-}
-
-private fun greeting(name: String): String {
-    val part = when (LocalTime.now().hour) {
-        in 5..11 -> "Good morning"
-        in 12..17 -> "Good afternoon"
-        else -> "Good evening"
-    }
-    return if (name.isBlank()) part else "$part, $name"
-}
-
-@Composable
-private fun NutritionCard(state: TodayState, onOpenMeals: () -> Unit, onAddMeal: () -> Unit) {
-    val colors = LocalDataColors.current
-    val targets = state.profile.targets
-    val eaten = state.totals.of(Nutrient.CALORIES)
-    val remaining = targets.calories - eaten
-    SectionCard(onClick = onOpenMeals) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Nutrition")
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (state.mealCount == 0) "Nothing logged yet" else "${state.mealCount} logged",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll),
+        ) {
+            DayField(
+                state,
+                onOpenSettings = onOpenSettings,
+                onOpenMeals = onOpenMeals,
+                onAddMeal = { onAddMeal(Days.key(state.today)) },
+                modifier = Modifier.onSizeChanged { fieldHeight = it.height },
             )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RingProgress(
-                progress = (eaten / targets.calories).toFloat(),
-                modifier = Modifier.size(128.dp),
-                color = colors.calories,
-                strokeWidth = 13.dp,
+            Column(
+                Modifier.sideInsets().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(34.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${eaten.roundToInt()}", style = NumberStyle.copy(fontSize = 30.sp), color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "of ${targets.calories} kcal",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (state.loaded && !state.hasKey) ApiKeyNotice(onOpenSettings)
+                Training(state, onOpenTrain, onOpenWorkout)
+                Insight(state, vm::refreshInsight, onOpenCoach)
+                state.health?.takeIf { !it.isEmpty }?.let { Health(it, state.profile.useImperial) }
+            }
+        }
+        // Scrolled content passes under the clock, so the strip behind it keeps the colour of the page there.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(if (fieldAtTop) LocalFormaColors.current.field else MaterialTheme.colorScheme.background),
+        )
+    }
+}
+
+/** The day's food, on the day's colour: how much is left, what it was spent on, and the way to add more. */
+@Composable
+private fun DayField(
+    state: TodayState,
+    onOpenSettings: () -> Unit,
+    onOpenMeals: () -> Unit,
+    onAddMeal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalFormaColors.current
+    val targets = state.profile.targets
+    val left = (targets.calories - state.totals.of(Nutrient.CALORIES)).roundToInt()
+    Surface(modifier.fillMaxWidth(), color = colors.field, contentColor = colors.onField) {
+        Column(
+            Modifier
+                .statusBarsPadding()
+                .sideInsets()
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 24.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    state.today.format(DateTimeFormatter.ofPattern("EEEE d MMMM")),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                IconButton(onClick = onOpenSettings, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(Icons.Rounded.Settings, "Settings")
                 }
             }
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MacroBar("Protein", state.totals.of(Nutrient.PROTEIN), targets.proteinG.toDouble(), "g", colors.protein)
-                MacroBar("Carbs", state.totals.of(Nutrient.CARBS), targets.carbsG.toDouble(), "g", colors.carbs)
-                MacroBar("Fat", state.totals.of(Nutrient.FAT), targets.fatG.toDouble(), "g", colors.fat)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(10.dp))
             Text(
-                if (remaining >= 0) "${remaining.roundToInt()} kcal left today" else "${(-remaining).roundToInt()} kcal over target",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "%,d kcal\n%s".format(abs(left), if (left >= 0) "to go today" else "over today"),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.displayLarge,
+                // Until the day is read from disk the numbers would be somebody else's.
+                color = if (state.loaded) colors.onField else colors.field,
             )
-            Button(onClick = onAddMeal) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Log meal")
+            Column(Modifier.clickable(onClickLabel = "Open meals", onClick = onOpenMeals)) {
+                Spacer(Modifier.height(18.dp))
+                DayBar(state.byMeal, targets.calories)
+                Spacer(Modifier.height(10.dp))
+                if (state.byMeal.isEmpty()) {
+                    Text("Nothing logged yet.", style = MaterialTheme.typography.bodyMedium, color = colors.onFieldMuted)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.byMeal.forEach { (type, kcal) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(10.dp)
+                                        .background(colors.meal(type), RoundedCornerShape(2.dp)),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("${type.label} ${kcal.roundToInt()}", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    listOf(
+                        Triple("Protein", Nutrient.PROTEIN, targets.proteinG),
+                        Triple("Carbs", Nutrient.CARBS, targets.carbsG),
+                        Triple("Fat", Nutrient.FAT, targets.fatG),
+                    ).forEach { (label, nutrient, target) ->
+                        MacroAmount(
+                            label, state.totals.of(nutrient), target, Modifier.weight(1f),
+                            muted = colors.onFieldMuted, track = colors.fieldTrack,
+                        )
+                    }
+                }
+                if (state.mealCount > 0) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(lowestSoFar(state), style = MaterialTheme.typography.bodyMedium, color = colors.onFieldMuted)
+                }
             }
-        }
-        if (state.mealCount > 0) {
-            Spacer(Modifier.height(14.dp))
-            MicroHighlights(state)
+            Spacer(Modifier.height(22.dp))
+            PrimaryButton(onClick = onAddMeal, modifier = Modifier.fillMaxWidth()) { Text("Log a meal") }
         }
     }
 }
 
-/** The three micronutrients furthest from their daily value, so gaps are visible at a glance. */
+/** The day's calories as one bar: a block for each meal, and the space that is left. */
 @Composable
-private fun MicroHighlights(state: TodayState) {
-    val colors = LocalDataColors.current
+private fun DayBar(meals: List<Pair<MealType, Double>>, target: Int) {
+    val colors = LocalFormaColors.current
+    val eaten = meals.sumOf { it.second }
+    // Over target, the bar is the whole of what was eaten.
+    val whole = maxOf(eaten, target.toDouble()).coerceAtLeast(1.0)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(colors.fieldTrack)
+            .clearAndSetSemantics { contentDescription = "${eaten.roundToInt()} of $target kcal eaten" },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        meals.forEach { (type, kcal) ->
+            Box(
+                Modifier
+                    .weight((kcal / whole).toFloat().coerceAtLeast(0.005f))
+                    .fillMaxHeight()
+                    .background(colors.meal(type)),
+            )
+        }
+        val rest = ((whole - eaten) / whole).toFloat()
+        if (rest > 0.001f) Spacer(Modifier.weight(rest))
+    }
+}
+
+/** The three micronutrients furthest from their daily value, said in a sentence. */
+private fun lowestSoFar(state: TodayState): String {
     val targets = state.profile.targets
     val lowest = Nutrient.micros.filter { !it.isLimit }
         .map { it to state.totals.of(it) / targets.targetFor(it) }
         .sortedBy { it.second }
         .take(3)
-    Text(
-        "Lowest so far today",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        lowest.forEach { (nutrient, fraction) ->
-            Column(Modifier.weight(1f)) {
-                Text(nutrient.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
-                ProgressBar(fraction.toFloat(), colors.good, height = 5.dp)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${(fraction * 100).roundToInt()}% of daily",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+        .map { (nutrient, fraction) -> "${nutrient.label.sentenceCase()} (${(fraction * 100).roundToInt()}%)" }
+    return "Lowest so far: ${lowest.dropLast(1).joinToString(", ")} and ${lowest.last()}."
 }
 
-@Composable
-private fun TrainingCard(state: TodayState, onOpenTrain: () -> Unit, onOpenWorkout: (Long) -> Unit) {
-    val stats = state.stats
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Training")
-            Spacer(Modifier.weight(1f))
-            if (stats != null && stats.weekStreak > 1) {
-                Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
-                Spacer(Modifier.width(4.dp))
-                Text("${stats.weekStreak} week streak", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+/** "Vitamin D" becomes "vitamin D": only the first word is lowered, and only when it is a word. */
+private fun String.sentenceCase(): String = if (length > 1 && this[1].isLowerCase()) replaceFirstChar { it.lowercase() } else this
 
-        val done = state.doneToday
-        val next = state.upNext
+@Composable
+private fun Training(state: TodayState, onOpenTrain: () -> Unit, onOpenWorkout: (Long) -> Unit) {
+    val done = state.doneToday
+    val next = state.upNext
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
         when {
             next != null -> {
-                Text(next.plan.title, style = MaterialTheme.typography.titleLarge)
+                val active = next.status == WorkoutStatus.ACTIVE
+                Text(next.plan.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "${next.plan.estimatedMinutes} min · ${next.plan.focus}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (active) "${next.completedSets} of ${next.totalSteps} sets done." else "${next.plan.estimatedMinutes} minutes. ${next.plan.focus}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = muted,
                 )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { onOpenWorkout(next.id) }) {
-                    Text(if (next.status == WorkoutStatus.ACTIVE) "Pick up where you left off" else "Open today's session")
+                Spacer(Modifier.height(16.dp))
+                SessionBar(next)
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(onClick = { onOpenWorkout(next.id) }) {
+                    Text(if (active) "Pick up where you left off" else "Open today's session")
                 }
             }
             done != null -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary) }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Done: ${done.plan.title}", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "${durationLabel(done.durationSeconds)} · effort ${done.rpe ?: "–"}/10",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { onOpenWorkout(done.id) }) { Text("Review") }
-                }
+                Text("${done.plan.title}, done", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${durationLabel(done.durationSeconds)} today" + (done.rpe?.let { ", effort $it out of 10." } ?: "."),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = muted,
+                )
+                Spacer(Modifier.height(16.dp))
+                SessionBar(done)
+                Spacer(Modifier.height(16.dp))
+                SecondaryButton(onClick = { onOpenWorkout(done.id) }) { Text("Review the session") }
             }
             else -> {
-                Text("No session yet today", style = MaterialTheme.typography.titleLarge)
+                Text("No session yet today", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "Tell your trainer how much time you have and get a session built around your equipment.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Say how long you have and your trainer builds one around your equipment.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = muted,
                 )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onOpenTrain) { Text("Build a session") }
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(onClick = onOpenTrain) { Text("Build a session") }
             }
         }
-
-        if (stats != null) {
-            Spacer(Modifier.height(16.dp))
-            WeekStrip(stats, state.profile.sessionsPerWeek)
+        state.stats?.let {
+            Spacer(Modifier.height(26.dp))
+            Week(it, state.profile.sessionsPerWeek)
         }
     }
 }
 
 @Composable
-private fun WeekStrip(stats: TrainingStats, weeklyGoal: Int) {
+private fun Week(stats: TrainingStats, weeklyGoal: Int) {
     val todayIndex = Days.today().dayOfWeek.value - 1
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, label ->
+    val names = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        names.forEachIndexed { i, name ->
             val trained = stats.weekDays.getOrElse(i) { false }
-            Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                trained -> MaterialTheme.colorScheme.primary
-                                i == todayIndex -> MaterialTheme.colorScheme.primaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (trained) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .then(
+                        when {
+                            trained -> Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
+                            i == todayIndex -> Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            else -> Modifier
+                        },
+                    )
+                    .clearAndSetSemantics { contentDescription = if (trained) "$name, trained" else name },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name.take(1),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = when {
+                        trained -> MaterialTheme.colorScheme.onPrimary
+                        i == todayIndex -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
             }
         }
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End) {
-            Text("${stats.sessionsThisWeek} of $weeklyGoal", style = MaterialTheme.typography.titleMedium)
-            Text("this week", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
+    Spacer(Modifier.height(10.dp))
+    Text(
+        weekInWords(stats, weeklyGoal),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun weekInWords(stats: TrainingStats, weeklyGoal: Int): String {
+    val done = stats.sessionsThisWeek
+    val week = when {
+        done > weeklyGoal -> "$done sessions this week, ${done - weeklyGoal} more than planned"
+        done == weeklyGoal -> "All $weeklyGoal sessions done this week"
+        else -> "$done of $weeklyGoal sessions this week"
+    }
+    return if (stats.weekStreak > 1) "$week. ${stats.weekStreak} weeks in a row." else "$week."
 }
 
 @Composable
-private fun InsightCard(state: TodayState, onRefresh: () -> Unit, onOpenCoach: () -> Unit) {
-    SectionCard(color = MaterialTheme.colorScheme.tertiaryContainer) {
-        val onColor = MaterialTheme.colorScheme.onTertiaryContainer
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = onColor)
-            Spacer(Modifier.width(8.dp))
-            Text("COACH'S INSIGHT", style = MaterialTheme.typography.labelSmall, color = onColor)
-            Spacer(Modifier.weight(1f))
-            if (state.insightLoading) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = onColor)
-            } else if (state.insight != null && state.hasKey) {
-                IconButton(onClick = onRefresh, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Rounded.Refresh, "Refresh insight", Modifier.size(18.dp), tint = onColor)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        val insight = state.insight
-        when {
-            insight != null -> Text(insight.text, style = MaterialTheme.typography.bodyLarge, color = onColor)
-            state.insightLoading -> Text("Looking over your day…", style = MaterialTheme.typography.bodyLarge, color = onColor)
-            else -> Text(
-                "Get a short read on your day so far: what's going well and one thing to do next.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = onColor,
-            )
-        }
+private fun Insight(state: TodayState, onRefresh: () -> Unit, onOpenCoach: () -> Unit) {
+    val insight = state.insight
+    CoachNote(
+        text = when {
+            insight != null -> insight.text
+            state.insightLoading -> "Looking over your day…"
+            else -> "Want a quick read on your day? I'll say what's going well and one thing to do next."
+        },
+    ) {
         state.insightError?.let {
             Spacer(Modifier.height(10.dp))
             ErrorNotice(it)
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(if (insight == null) 14.dp else 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (insight == null) {
-                FilledTonalButton(onClick = onRefresh, enabled = state.hasKey && !state.insightLoading) {
-                    Text("Get today's insight")
+                PrimaryButton(onClick = onRefresh, enabled = state.hasKey, busy = state.insightLoading) { Text("Read my day") }
+                Spacer(Modifier.width(4.dp))
+            }
+            TextButton(onClick = onOpenCoach) { Text("Ask your coach", color = LocalContentColor.current) }
+            if (insight != null && state.hasKey) {
+                Spacer(Modifier.weight(1f))
+                if (state.insightLoading) {
+                    CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                } else {
+                    IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "Read my day again") }
                 }
             }
-            TextButton(onClick = onOpenCoach) { Text("Ask your coach", color = onColor) }
         }
     }
 }
 
 @Composable
-private fun HealthCard(health: HealthSnapshot, imperial: Boolean) {
-    SectionCard {
-        SectionLabel("From Samsung Health / Health Connect")
-        Spacer(Modifier.height(12.dp))
-        val tiles = buildList<@Composable (Modifier) -> Unit> {
-            health.stepsToday?.let { steps ->
-                add { m -> StatTile("%,d".format(steps), "steps", Icons.AutoMirrored.Rounded.DirectionsWalk, m) }
-            }
-            health.sleepMinutes?.let { min ->
-                add { m -> StatTile("${min / 60}h ${min % 60}m", "sleep", Icons.Rounded.Bedtime, m, MaterialTheme.colorScheme.tertiary) }
-            }
-            health.activeKcalToday?.let { kcal ->
-                add { m -> StatTile("${kcal.roundToInt()}", "active kcal", Icons.Rounded.LocalFireDepartment, m, MaterialTheme.colorScheme.secondary) }
-            }
+private fun Health(health: HealthSnapshot, imperial: Boolean) {
+    Section("From Health Connect") {
+        val figures = buildList {
+            health.stepsToday?.let { add("%,d".format(it) to "steps") }
+            health.sleepMinutes?.let { add("${it / 60}h ${it % 60}m" to "sleep") }
+            health.activeKcalToday?.let { add("${it.roundToInt()}" to "active kcal") }
             health.weightKg?.let { kg ->
-                val text = if (imperial) "${formatAmount(kg.kgToLb())} lb" else "${formatAmount(kg)} kg"
-                add { m -> StatTile(text, "weight", Icons.Rounded.MonitorWeight, m) }
+                add((if (imperial) "${formatAmount(kg.kgToLb())} lb" else "${formatAmount(kg)} kg") to "weight")
             }
-            health.restingHeartRate?.let { bpm ->
-                add { m -> StatTile("$bpm", "resting bpm", Icons.Rounded.FavoriteBorder, m, MaterialTheme.colorScheme.error) }
-            }
+            health.restingHeartRate?.let { add("$it" to "resting bpm") }
         }
-        tiles.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { tile -> tile(Modifier.weight(1f)) }
+        figures.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (value, label) -> Stat(value, label, Modifier.weight(1f)) }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(10.dp))
         }
         if (health.recentActivities.isNotEmpty()) {
             Text(
-                "Recent: " + health.recentActivities.take(3).joinToString(" · ") { "${it.title} ${it.minutes} min" },
-                style = MaterialTheme.typography.bodySmall,
+                "Recently: " + health.recentActivities.take(3).joinToString(", ") { "${it.title} for ${it.minutes} min" } + ".",
+                Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
             )
         }
     }

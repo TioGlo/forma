@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -35,9 +37,10 @@ import app.forma.coach.AppContainer
 import app.forma.coach.data.Days
 import app.forma.coach.data.Meal
 import app.forma.coach.data.Profile
+import app.forma.coach.data.formatAmount
+import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.FormaTopBar
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
+import app.forma.coach.ui.components.Section
 import app.forma.coach.ui.nav.appViewModel
 import coil3.compose.AsyncImage
 import java.io.File
@@ -68,7 +71,7 @@ fun MealDetailScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         FormaTopBar(
-            title = meal?.name ?: "Meal",
+            title = "",
             onBack = onBack,
             actions = {
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete meal") }
@@ -98,7 +101,7 @@ private fun MealBody(meal: Meal, profile: Profile) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         meal.photoPath?.let { path ->
             AsyncImage(
@@ -111,29 +114,25 @@ private fun MealBody(meal: Meal, profile: Profile) {
                     .clip(MaterialTheme.shapes.large),
             )
         }
-        Text(
-            "${meal.mealType.label} · ${Days.dateOf(meal.timestamp).format(DateTimeFormatter.ofPattern("EEE d MMM"))} · ${mealTime(meal.timestamp)}" +
-                if (meal.portion != 1.0) " · ${meal.portion}× portion" else "",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        MealTotalsCard(meal.totals, meal.confidence)
+        Column {
+            Text(meal.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${meal.mealType.label} on ${Days.dateOf(meal.timestamp).format(DateTimeFormatter.ofPattern("EEE d MMMM"))} at ${mealTime(meal.timestamp)}" +
+                    if (meal.portion != 1.0) ". You ate ${formatAmount(meal.portion)}× the portion shown." else ".",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        MealTotals(meal.totals, meal.confidence)
         if (meal.summary.isNotBlank()) Text(meal.summary, style = MaterialTheme.typography.bodyLarge)
-        ItemsCard(meal.items, meal.portion, onRemove = null)
-        NutrientBreakdown(meal.totals, profile.targets, "Full nutrient breakdown", initiallyExpanded = true)
+        MealItems(meal.items, meal.portion, onRemove = null)
+        NutrientBreakdown(meal.totals, profile.targets, "All nutrients", initiallyExpanded = true)
         if (meal.userNote.isNotBlank()) {
-            SectionCard {
-                SectionLabel("Your note")
-                Spacer(Modifier.height(6.dp))
-                Text(meal.userNote, style = MaterialTheme.typography.bodyMedium)
-            }
+            Section("What you told your coach") { Text(meal.userNote, style = MaterialTheme.typography.bodyLarge) }
         }
         if (meal.assumptions.isNotBlank()) {
-            SectionCard {
-                SectionLabel("Assumed")
-                Spacer(Modifier.height(6.dp))
-                Text(meal.assumptions, style = MaterialTheme.typography.bodyMedium)
-            }
+            Section("What your coach assumed") { Text(meal.assumptions, style = MaterialTheme.typography.bodyLarge) }
         }
         if (meal.coachNote.isNotBlank()) CoachNote(meal.coachNote)
         Text(

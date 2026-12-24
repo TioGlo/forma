@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,11 +39,7 @@ fun <T> ChipGroup(
 ) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option)) },
-            )
+            Choice(option == selected, { onSelect(option) }, label(option))
         }
     }
 }
@@ -164,7 +159,7 @@ fun ProfileEditor(profile: Profile, onChange: (Profile) -> Unit, full: Boolean, 
             }
             Column {
                 FieldLabel("Sessions per week")
-                ChipGroup((1..7).toList(), profile.sessionsPerWeek, { "$it" }, { onChange(profile.copy(sessionsPerWeek = it)) })
+                NumberChoice(1..7, profile.sessionsPerWeek, { onChange(profile.copy(sessionsPerWeek = it)) })
             }
             Column {
                 FieldLabel("Usual session length")

@@ -1,15 +1,6 @@
 package app.forma.coach.ui.settings
 
-import androidx.compose.material3.HorizontalDivider
-import app.forma.coach.ai.OnDeviceStatus
-import app.forma.coach.ai.ModelDownload
-import app.forma.coach.ai.geminiModel
-import app.forma.coach.ai.GeminiModels
-import app.forma.coach.ai.AiProvider
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,21 +13,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -50,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -58,21 +55,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.room.Update
 import app.forma.coach.AppContainer
 import app.forma.coach.ai.AiModels
+import app.forma.coach.ai.AiProvider
+import app.forma.coach.ai.GeminiModels
+import app.forma.coach.ai.ModelDownload
+import app.forma.coach.ai.OnDeviceStatus
 import app.forma.coach.ai.aiModel
+import app.forma.coach.ai.geminiModel
+import app.forma.coach.data.Nutrient
 import app.forma.coach.data.Profile
 import app.forma.coach.data.Targets
-import app.forma.coach.data.autoTargets
+import app.forma.coach.data.Workout
 import app.forma.coach.health.HealthAvailability
 import app.forma.coach.ui.components.FormaTopBar
 import app.forma.coach.ui.components.NumberField
+import app.forma.coach.ui.components.PrimaryButton
 import app.forma.coach.ui.components.ProfileEditor
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
 import app.forma.coach.ui.nav.appContainer
 import app.forma.coach.ui.nav.appViewModel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -80,6 +86,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How the AI is set up: the chosen provider and what each one has. */
 data class AiSetup(
@@ -271,12 +278,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(36.dp),
         ) {
             // --- AI provider ----------------------------------------------------------------
-            SectionCard {
-                SectionLabel("Your AI coach")
-                Spacer(Modifier.height(6.dp))
+            Section("Your AI coach") {
                 Text(
                     "Choose where the coach's AI runs. You can switch at any time; your meals and sessions stay as they are.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -285,21 +290,21 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 ChoiceRow(
                     selected = state.ai.provider == AiProvider.CLAUDE,
-                    title = "Claude · Anthropic",
+                    title = "Claude, by Anthropic",
                     detail = "The best estimates and plans. Paid by use; the Haiku model costs cents a month.",
                 ) { vm.setProvider(AiProvider.CLAUDE) }
                 ChoiceRow(
                     selected = state.ai.provider == AiProvider.GEMINI,
-                    title = "Gemini · Google",
+                    title = "Gemini, by Google",
                     detail = "Has a free tier, with a key from Google AI Studio.",
                 ) { vm.setProvider(AiProvider.GEMINI) }
                 ChoiceRow(
                     selected = state.ai.provider == AiProvider.ON_DEVICE,
-                    title = "On this phone · Gemini Nano",
+                    title = "Gemini Nano, on this phone",
                     detail = "Free and private, on phones that have it. Experimental.",
                 ) { vm.setProvider(AiProvider.ON_DEVICE) }
 
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                HorizontalDivider(Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
                 when (state.ai.provider) {
                     AiProvider.CLAUDE -> {
@@ -391,14 +396,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             when (state.ai.device) {
-                                OnDeviceStatus.DOWNLOADABLE -> Button(onClick = vm::downloadModel) { Text("Download model") }
+                                OnDeviceStatus.DOWNLOADABLE -> PrimaryButton(onClick = vm::downloadModel) { Text("Download model") }
                                 OnDeviceStatus.DOWNLOADING -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                                OnDeviceStatus.READY -> OutlinedButton(onClick = vm::testConnection, enabled = !state.testing) {
-                                    if (state.testing) {
-                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Text("Test")
+                                OnDeviceStatus.READY -> SecondaryButton(onClick = vm::testConnection, busy = state.testing) {
+                Text("Test")
                                 }
                                 else -> Unit
                             }
@@ -412,9 +413,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             // --- Health Connect -------------------------------------------------------------
-            SectionCard {
-                SectionLabel("Samsung Health · Health Connect")
-                Spacer(Modifier.height(10.dp))
+            Section("Samsung Health and Health Connect") {
                 when (state.health) {
                     HealthAvailability.AVAILABLE -> {
                         val connected = state.grantedPermissions > 0
@@ -429,10 +428,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { runCatching { permissionLauncher.launch(container.health.allPermissions) } }) {
+                            PrimaryButton(onClick = { runCatching { permissionLauncher.launch(container.health.allPermissions) } }) {
                                 Text(if (connected) "Review permissions" else "Connect")
                             }
-                            FilledTonalButton(onClick = { runCatching { context.startActivity(container.health.settingsIntent()) } }) {
+                            SecondaryButton(onClick = { runCatching { context.startActivity(container.health.settingsIntent()) } }) {
                                 Text("Open Health Connect")
                             }
                         }
@@ -448,7 +447,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     HealthAvailability.NEEDS_UPDATE -> {
                         Text("Health Connect needs an update", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { runCatching { context.startActivity(container.health.settingsIntent()) } }) {
+                        PrimaryButton(onClick = { runCatching { context.startActivity(container.health.settingsIntent()) } }) {
                             Text("Update Health Connect")
                         }
                     }
@@ -464,14 +463,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             // --- Targets --------------------------------------------------------------------
-            SectionCard {
-                val targets = state.profile.targets
-                SectionLabel("Daily targets")
-                Spacer(Modifier.height(10.dp))
+            val targets = state.profile.targets
+            Section("Daily targets") {
                 Text(
-                    "${targets.calories} kcal · ${targets.proteinG} g protein · ${targets.carbsG} g carbs · ${targets.fatG} g fat",
+                    "${"%,d".format(targets.calories)} kcal with ${targets.proteinG} g protein, ${targets.carbsG} g carbs and ${targets.fatG} g fat",
                     style = MaterialTheme.typography.titleMedium,
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     if (state.profile.customTargets == null) "Calculated from your profile and goal. They update when you change either."
                     else "Set by you.",
@@ -480,7 +478,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { editTargets = true }) { Text("Set my own") }
+                    SecondaryButton(onClick = { editTargets = true }) { Text("Set my own") }
                     if (state.profile.customTargets != null) {
                         TextButton(onClick = { vm.setProfile(state.profile.copy(customTargets = null)) }) { Text("Back to automatic") }
                     }
@@ -488,15 +486,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             // --- Profile --------------------------------------------------------------------
-            SectionCard {
-                SectionLabel("About you")
-                Spacer(Modifier.height(14.dp))
+            Section("About you") {
                 ProfileEditor(state.profile, vm::setProfile, full = true)
             }
 
-            SectionCard {
-                SectionLabel("Workout player")
-                Spacer(Modifier.height(6.dp))
+            Section("Workout player") {
                 ToggleRow("Countdown beeps", state.sounds, vm::setSounds)
             }
 
@@ -540,11 +534,12 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) },
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -554,13 +549,14 @@ private fun ChoiceRow(selected: Boolean, title: String, detail: String, onClick:
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -569,13 +565,9 @@ private fun ChoiceRow(selected: Boolean, title: String, detail: String, onClick:
 @Composable
 private fun KeyButtons(hasKey: Boolean, testing: Boolean, onEdit: () -> Unit, onTest: () -> Unit, onRemove: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onEdit) { Text(if (hasKey) "Change key" else "Add key") }
+        PrimaryButton(onClick = onEdit) { Text(if (hasKey) "Change key" else "Add key") }
         if (hasKey) {
-            OutlinedButton(onClick = onTest, enabled = !testing) {
-                if (testing) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
+            SecondaryButton(onClick = onTest, busy = testing) {
                 Text("Test")
             }
             TextButton(onClick = onRemove) { Text("Remove") }
@@ -591,7 +583,7 @@ private fun TestResult(state: SettingsState) {
         Icon(
             if (state.testOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null,
             Modifier.size(18.dp),
-            tint = if (state.testOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            tint = if (state.testOk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
         )
         Spacer(Modifier.width(8.dp))
         Text(message, style = MaterialTheme.typography.bodyMedium)

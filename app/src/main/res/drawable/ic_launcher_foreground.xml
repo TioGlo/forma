@@ -1,18 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The end of a loaded bar, side on: the same picture that tracks a session in the app. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:rotation="-35">
-        <path android:fillColor="#FFFFFF" android:pathData="M40,51.5h28v5h-28z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M34,42a3,3 0,0 1,3 -3h2a3,3 0,0 1,3 3v24a3,3 0,0 1,-3 3h-2a3,3 0,0 1,-3 -3z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M66,42a3,3 0,0 1,3 -3h2a3,3 0,0 1,3 3v24a3,3 0,0 1,-3 3h-2a3,3 0,0 1,-3 -3z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M27,47a2.5,2.5 0,0 1,2.5 -2.5h1a2.5,2.5 0,0 1,2.5 2.5v14a2.5,2.5 0,0 1,-2.5 2.5h-1a2.5,2.5 0,0 1,-2.5 -2.5z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M75,47a2.5,2.5 0,0 1,2.5 -2.5h1a2.5,2.5 0,0 1,2.5 2.5v14a2.5,2.5 0,0 1,-2.5 2.5h-1a2.5,2.5 0,0 1,-2.5 -2.5z" />
-    </group>
-    <path android:fillColor="#FFB787" android:pathData="M73,31m-6,0a6,6 0,1 0,12 0a6,6 0,1 0,-12 0" />
+    <path android:fillColor="#3F0D26" android:pathData="M0,50.5h80a3.5,3.5 0,0 1,3.5 3.5a3.5,3.5 0,0 1,-3.5 3.5h-80z" />
+    <path android:fillColor="#3F0D26" android:pathData="M34,28a4,4 0,0 1,4 -4h4a4,4 0,0 1,4 4v52a4,4 0,0 1,-4 4h-4a4,4 0,0 1,-4 -4z" />
+    <path android:fillColor="#D5361F" android:pathData="M48,34a4,4 0,0 1,4 -4h4a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-4a4,4 0,0 1,-4 -4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M62,41a4,4 0,0 1,4 -4h4a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-4a4,4 0,0 1,-4 -4z" />
 </vector>

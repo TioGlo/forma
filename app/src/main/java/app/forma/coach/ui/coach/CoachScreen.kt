@@ -2,10 +2,10 @@
 
 package app.forma.coach.ui.coach
 
-import kotlinx.coroutines.CoroutineStart
+import app.forma.coach.ui.components.CoachNote
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,17 +17,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
@@ -48,7 +48,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -58,15 +59,18 @@ import app.forma.coach.AppContainer
 import app.forma.coach.ai.ChatTurn
 import app.forma.coach.data.ChatMessage
 import app.forma.coach.ui.components.ApiKeyNotice
+import app.forma.coach.ui.components.CoachBubble
 import app.forma.coach.ui.components.MarkdownText
+import app.forma.coach.ui.components.UserBubble
 import app.forma.coach.ui.nav.appViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class CoachState(
@@ -175,20 +179,20 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .imePadding(),
     ) {
         Row(
-            Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp),
+            Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Coach", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Knows your meals, training and goals",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                "Coach",
+                Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+            )
             if (state.messages.isNotEmpty()) {
                 IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Clear conversation") }
             }
@@ -200,19 +204,28 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
             Column(
                 Modifier
                     .weight(1f)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
-                Text("Try asking", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                starters.forEach { starter ->
-                    Surface(
-                        onClick = { if (state.hasKey) vm.send(starter) },
-                        enabled = state.hasKey,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(starter, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                CoachNote("I can see your meals, your training and your goals. What do you want to know?", Modifier.padding(end = 40.dp))
+                Spacer(Modifier.height(20.dp))
+                // Things you might say, on your side of the conversation. Tapping one says it.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    starters.forEach { starter ->
+                        Surface(
+                            onClick = { vm.send(starter) },
+                            enabled = state.hasKey,
+                            color = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = UserBubble,
+                        ) { Text(starter, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge) }
                     }
                 }
             }
@@ -220,13 +233,13 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(state.messages, key = { it.id }) { message -> Bubble(message.text, message.fromUser, message.isError) }
                 state.streaming?.let { partial ->
                     item(key = "streaming") {
-                        if (partial.isEmpty()) ThinkingBubble() else Bubble(partial, fromUser = false, isError = false)
+                        Bubble(partial.ifEmpty { "Thinking…" }, fromUser = false, isError = false)
                     }
                 }
             }
@@ -235,7 +248,7 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             OutlinedTextField(
@@ -243,13 +256,13 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
                 onValueChange = { input = it.take(2000) },
                 placeholder = { Text("Ask your coach") },
                 maxLines = 5,
-                shape = RoundedCornerShape(26.dp),
+                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             if (busy) {
-                FilledIconButton(onClick = vm::stop, modifier = Modifier.size(52.dp)) { Icon(Icons.Rounded.Stop, "Stop") }
+                FilledIconButton(onClick = vm::stop, modifier = Modifier.size(56.dp), shape = MaterialTheme.shapes.large) { Icon(Icons.Rounded.Stop, "Stop") }
             } else {
                 FilledIconButton(
                     onClick = {
@@ -257,7 +270,8 @@ fun CoachScreen(onOpenSettings: () -> Unit) {
                         input = ""
                     },
                     enabled = state.hasKey && input.isNotBlank(),
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(56.dp),
+                    shape = MaterialTheme.shapes.large,
                 ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
             }
         }
@@ -280,16 +294,12 @@ private fun Bubble(text: String, fromUser: Boolean, isError: Boolean) {
     val (container, content) = when {
         isError -> scheme.errorContainer to scheme.onErrorContainer
         fromUser -> scheme.primary to scheme.onPrimary
-        else -> scheme.surfaceContainerHigh to scheme.onSurface
+        else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
             color = container,
-            shape = RoundedCornerShape(
-                topStart = 20.dp, topEnd = 20.dp,
-                bottomStart = if (fromUser) 20.dp else 6.dp,
-                bottomEnd = if (fromUser) 6.dp else 20.dp,
-            ),
+            shape = if (fromUser) UserBubble else CoachBubble,
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             if (fromUser || isError) {
@@ -299,20 +309,4 @@ private fun Bubble(text: String, fromUser: Boolean, isError: Boolean) {
             }
         }
     }
-}
-
-@Composable
-private fun ThinkingBubble() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
-        Spacer(Modifier.width(10.dp))
-        Text("Thinking…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Spacer(Modifier.height(2.dp))
 }

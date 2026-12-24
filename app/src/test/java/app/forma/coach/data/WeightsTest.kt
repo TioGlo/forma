@@ -74,9 +74,13 @@ class WeightsTest {
     @Test
     fun `the load label adds the number only when the words leave it out`() {
         assertEquals("10 kg dumbbell", Exercise(load = "10 kg dumbbell", weight = 10.0).loadLabel(false))
-        assertEquals("10 kg · dumbbell in each hand", Exercise(load = "dumbbell in each hand", weight = 10.0).loadLabel(false))
+        assertEquals("10 kg, dumbbell in each hand", Exercise(load = "dumbbell in each hand", weight = 10.0).loadLabel(false))
         assertEquals("22 lb", Exercise(weight = 10.0).loadLabel(true))
         assertEquals("", Exercise(load = "bodyweight").loadLabel(false))
+        // A plan made in kilograms, read after switching to pounds, and the other way round.
+        assertEquals("26.5 lb dumbbell", Exercise(load = "12 kg dumbbell", weight = 12.0).loadLabel(true))
+        assertEquals("11.25 kg dumbbell", Exercise(load = "25 lb dumbbell", weight = weightToKg(25.0, true)).loadLabel(false))
+        assertEquals("10-12 kg dumbbell", Exercise(load = "10-12 kg dumbbell", weight = 10.0).loadLabel(true))
     }
 
     private val kit = listOf(
@@ -104,6 +108,10 @@ class WeightsTest {
         assertEquals(0.0, stepWeightKg(0.0, up = false, owned, false), 0.0)
         // A weight between two owned ones moves to its neighbours.
         assertEquals(8.0, stepWeightKg(6.0, up = true, owned, false), 0.0)
+        // A 25 lb dumbbell shows as 11.25 kg, so stepping from 11.25 kg goes past it to the next number.
+        val mixed = listOf(10.0, weightToKg(25.0, imperial = true), 12.0)
+        assertEquals(12.0, stepWeightKg(11.25, up = true, mixed, false), 0.0)
+        assertEquals(10.0, stepWeightKg(11.25, up = false, mixed, false), 0.0)
 
         assertEquals(11.0, stepWeightKg(10.0, up = true, emptyList(), false), 0.0)
         assertEquals(0.0, stepWeightKg(0.5, up = false, emptyList(), false), 0.0)

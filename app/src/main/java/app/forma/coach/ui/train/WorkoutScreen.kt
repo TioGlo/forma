@@ -2,11 +2,9 @@
 
 package app.forma.coach.ui.train
 
-import kotlinx.coroutines.flow.map
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,18 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,13 +47,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.forma.coach.AppContainer
-import app.forma.coach.data.durationLabel
+import app.forma.coach.data.Days
 import app.forma.coach.data.Exercise
 import app.forma.coach.data.LiftComparison
 import app.forma.coach.data.LiftEntry
@@ -69,6 +63,7 @@ import app.forma.coach.data.Workout
 import app.forma.coach.data.WorkoutBlock
 import app.forma.coach.data.WorkoutStatus
 import app.forma.coach.data.compareLifts
+import app.forma.coach.data.durationLabel
 import app.forma.coach.data.exerciseKey
 import app.forma.coach.data.formatSeconds
 import app.forma.coach.data.formatWeight
@@ -78,16 +73,23 @@ import app.forma.coach.data.sameWeight
 import app.forma.coach.data.steps
 import app.forma.coach.data.usedKg
 import app.forma.coach.data.usesWeight
+import app.forma.coach.ui.components.Choice
+import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.ErrorNotice
+import app.forma.coach.ui.components.ExercisePlate
 import app.forma.coach.ui.components.FormaTopBar
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
-import app.forma.coach.ui.components.StatTile
-import app.forma.coach.ui.meals.CoachNote
+import app.forma.coach.ui.components.PrimaryButton
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
+import app.forma.coach.ui.components.SessionBar
+import app.forma.coach.ui.components.Stat
 import app.forma.coach.ui.nav.appViewModel
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -212,7 +214,7 @@ fun WorkoutScreen(onBack: () -> Unit, onStart: () -> Unit) {
     val w = workout
     Column(Modifier.fillMaxSize()) {
         FormaTopBar(
-            title = w?.plan?.title ?: "Session",
+            title = "",
             onBack = onBack,
             actions = {
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete session") }
@@ -230,64 +232,59 @@ fun WorkoutScreen(onBack: () -> Unit, onStart: () -> Unit) {
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(workoutIcon(w.plan.type), null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
+            Column {
+                Text(w.plan.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "${w.plan.type.replaceFirstChar { it.uppercase() }} · ${w.plan.estimatedMinutes} min · ${w.plan.intensity}",
-                    style = MaterialTheme.typography.labelLarge,
+                    listOf(
+                        if (done) "Done on ${Days.dateOf(w.completedAt ?: w.createdAt).format(DateTimeFormatter.ofPattern("EEEE d MMMM"))}."
+                        else "${w.plan.estimatedMinutes} minutes, ${w.plan.intensity} intensity.",
+                        w.plan.focus,
+                    ).filter { it.isNotBlank() }.joinToString(" "),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(18.dp))
+                SessionBar(w, height = 56.dp)
             }
-            if (w.plan.focus.isNotBlank()) Text(w.plan.focus, style = MaterialTheme.typography.titleMedium)
 
             if (done) ResultSection(w, hasKey, debriefing, debriefError, vm::requestDebrief)
-            else if (w.plan.coachIntro.isNotBlank()) CoachNote(w.plan.coachIntro, label = "Your trainer")
+            else if (w.plan.coachIntro.isNotBlank()) CoachNote(w.plan.coachIntro, title = "Your trainer")
 
             if (w.status == WorkoutStatus.PLANNED) {
                 swap.error?.let { ErrorNotice(it, actionLabel = "OK", onAction = vm::clearSwapMessage) }
-                swap.lastWhy?.let { CoachNote(it, label = "Swapped in") }
+                swap.lastWhy?.let { CoachNote(it, title = "Swapped in") }
             }
 
+            if (done) LoggedSets(w, lifts)
+
             w.plan.blocks.forEachIndexed { bi, block ->
-                BlockCard(
+                Block(
                     block = block,
                     lifts = lifts,
+                    yoga = w.plan.type == "yoga",
                     busyExercise = swap.busy?.takeIf { it.first == bi }?.second,
                     onSwap = if (!done && hasKey && w.status == WorkoutStatus.PLANNED) { ei -> swapTarget = bi to ei } else null,
                 )
             }
 
             if (!done && w.plan.progressionNote.isNotBlank()) {
-                SectionCard {
-                    SectionLabel("Where this is heading")
-                    Spacer(Modifier.height(6.dp))
-                    Text(w.plan.progressionNote, style = MaterialTheme.typography.bodyMedium)
+                Section("Where this is heading") {
+                    Text(w.plan.progressionNote, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            if (done) LoggedSets(w, lifts)
         }
 
         if (!done) {
-            Box(
-                Modifier
+            PrimaryButton(
+                onClick = { vm.start(onStart) },
+                enabled = swap.busy == null,
+                modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Button(
-                    onClick = { vm.start(onStart) },
-                    enabled = swap.busy == null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (w.status == WorkoutStatus.ACTIVE) "Continue session" else "Start session")
-                }
-            }
+            ) { Text(if (w.status == WorkoutStatus.ACTIVE) "Continue session" else "Start session") }
         }
     }
 
@@ -316,60 +313,46 @@ fun WorkoutScreen(onBack: () -> Unit, onStart: () -> Unit) {
 
 @Composable
 private fun ResultSection(w: Workout, hasKey: Boolean, debriefing: Boolean, debriefError: String?, onRequestDebrief: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile(durationLabel(w.durationSeconds), "duration", Icons.Rounded.Timer, Modifier.weight(1f))
-        StatTile("${w.completedSets}/${w.totalSteps}", "sets done", Icons.Rounded.EmojiEvents, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
-        StatTile("${w.rpe ?: "–"}/10", w.feel ?: "effort", Icons.Rounded.Speed, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Stat(durationLabel(w.durationSeconds), "time", Modifier.weight(1f))
+        Stat("${w.completedSets} of ${w.totalSteps}", "sets", Modifier.weight(1f))
+        Stat(w.rpe?.let { "$it of 10" } ?: "–", w.feel?.let { "effort, $it" } ?: "effort", Modifier.weight(1f))
     }
     val debrief = w.debrief
     when {
-        !debrief.isNullOrBlank() -> CoachNote(debrief, label = "Trainer's debrief")
-        debriefing -> SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(12.dp))
-                Text("Your trainer is writing up the session…", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        !debrief.isNullOrBlank() -> CoachNote(debrief, title = "How it went")
+        debriefing -> CoachNote("Writing up your session…")
         // No debrief yet and none on its way: it failed, or the session was closed without one.
-        hasKey -> SectionCard {
-            Text(
-                debriefError ?: "No debrief for this session yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (debriefError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = onRequestDebrief) { Text("Ask your trainer for a debrief") }
+        hasKey -> Column {
+            debriefError?.let {
+                ErrorNotice(it)
+                Spacer(Modifier.height(10.dp))
+            }
+            SecondaryButton(onClick = onRequestDebrief) { Text("Ask your trainer how it went") }
         }
     }
     if (w.notes.isNotBlank()) {
-        SectionCard {
-            SectionLabel("Your notes")
-            Spacer(Modifier.height(6.dp))
-            Text(w.notes, style = MaterialTheme.typography.bodyMedium)
-        }
+        Section("Your notes") { Text(w.notes, style = MaterialTheme.typography.bodyLarge) }
     }
 }
 
 @Composable
-private fun BlockCard(block: WorkoutBlock, lifts: LiftsUi, busyExercise: Int?, onSwap: ((Int) -> Unit)?) {
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(block.name, Modifier.weight(1f))
+private fun Block(block: WorkoutBlock, lifts: LiftsUi, yoga: Boolean, busyExercise: Int?, onSwap: ((Int) -> Unit)?) {
+    Section(
+        block.name,
+        action = {
             if (block.rounds > 1) {
-                Text(
-                    "${block.rounds} rounds",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
+                Text("${block.rounds} rounds", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
+        },
+    ) {
         block.exercises.forEachIndexed { index, exercise ->
-            if (index > 0) HorizontalDivider(Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.outlineVariant)
             ExerciseRow(
                 exercise,
                 isCircuit = block.rounds > 1,
                 imperial = lifts.imperial,
+                yoga = yoga,
                 lastTime = lifts.lastTime[exerciseKey(exercise.name)]?.takeIf { exercise.usesWeight && block.kind != "warmup" && block.kind != "cooldown" },
                 busy = busyExercise == index,
                 onSwap = onSwap?.let { { it(index) } },
@@ -379,20 +362,22 @@ private fun BlockCard(block: WorkoutBlock, lifts: LiftsUi, busyExercise: Int?, o
 }
 
 @Composable
-private fun ExerciseRow(exercise: Exercise, isCircuit: Boolean, imperial: Boolean, lastTime: LiftEntry?, busy: Boolean, onSwap: (() -> Unit)?) {
+private fun ExerciseRow(exercise: Exercise, isCircuit: Boolean, imperial: Boolean, yoga: Boolean, lastTime: LiftEntry?, busy: Boolean, onSwap: (() -> Unit)?) {
     var expanded by rememberSaveable(exercise.name) { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .padding(top = 10.dp),
+            .clickable(onClickLabel = if (expanded) "Hide how to do it" else "Show how to do it") { expanded = !expanded }
+            .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            ExercisePlate(exercise, imperial, 48.dp, yoga = yoga)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(exercise.name, style = MaterialTheme.typography.titleMedium)
                 Text(prescription(exercise, isCircuit, imperial), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 lastTime?.let {
-                    Text("Last time: ${it.text(imperial)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("Last time: ${it.text(imperial)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -402,7 +387,7 @@ private fun ExerciseRow(exercise: Exercise, isCircuit: Boolean, imperial: Boolea
             )
         }
         AnimatedVisibility(expanded) {
-            Column(Modifier.padding(top = 8.dp)) {
+            Column(Modifier.padding(start = 64.dp, top = 8.dp, bottom = 10.dp)) {
                 ExerciseGuidance(exercise)
                 if (onSwap != null && !busy) {
                     TextButton(onClick = onSwap) {
@@ -419,8 +404,8 @@ private fun ExerciseRow(exercise: Exercise, isCircuit: Boolean, imperial: Boolea
 fun prescription(exercise: Exercise, isCircuit: Boolean, imperial: Boolean = false): String = buildString {
     if (!isCircuit && exercise.sets > 1) append("${exercise.sets} × ")
     append(exercise.targetLabel())
-    exercise.loadLabel(imperial).takeIf { it.isNotEmpty() }?.let { append(" · $it") }
-    if (exercise.restSeconds > 0) append(" · rest ${formatSeconds(exercise.restSeconds)}")
+    exercise.loadLabel(imperial).takeIf { it.isNotEmpty() }?.let { append(", $it") }
+    if (exercise.restSeconds > 0) append(", ${formatSeconds(exercise.restSeconds)} rest")
 }
 
 /** How-to text shared by the overview and the player. */
@@ -430,7 +415,7 @@ fun ExerciseGuidance(exercise: Exercise) {
         if (exercise.instructions.isNotBlank()) Text(exercise.instructions, style = MaterialTheme.typography.bodyMedium)
         exercise.formCues.filter { it.isNotBlank() }.forEach { cue ->
             Row {
-                Text("•", Modifier.width(16.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                Text("•", Modifier.width(16.dp), style = MaterialTheme.typography.bodyMedium)
                 Text(cue, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -446,7 +431,6 @@ private fun LabelledLine(label: String, text: String) {
             label,
             Modifier.width(60.dp),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.secondary,
         )
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
@@ -457,16 +441,15 @@ private fun LabelledLine(label: String, text: String) {
 private fun LoggedSets(w: Workout, lifts: LiftsUi) {
     if (w.logs.isEmpty()) return
     val steps = remember(w.plan) { w.plan.steps() }
-    SectionCard {
-        SectionLabel("What you did")
+    Section("What you did") {
         w.logs.groupBy { it.exercise }.forEach { (name, logs) ->
             Row(Modifier.padding(top = 10.dp)) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    logs.joinToString("  ") { log ->
+                    if (logs.all { it.skipped }) "Skipped" else logs.joinToString(", ") { log ->
                         when {
-                            log.skipped -> "–"
+                            log.skipped -> "skipped"
                             log.reps > 0 -> "${log.reps}"
                             else -> formatSeconds(log.seconds)
                         }
@@ -480,7 +463,7 @@ private fun LoggedSets(w: Workout, lifts: LiftsUi) {
                     ?: steps.getOrNull(logs.first().stepIndex)?.exercise?.load.orEmpty()
                 weights.all { sameWeight(it, weights.first()) } -> formatWeight(weights.first(), lifts.imperial)
                 // Set by set, in the same order as the reps above.
-                else -> weights.joinToString("  ") { if (it > 0) formatWeight(it, lifts.imperial) else "–" }
+                else -> weights.joinToString(", ") { if (it > 0) formatWeight(it, lifts.imperial) else "–" }
             }
             if (load.isNotBlank() && !load.equals("bodyweight", ignoreCase = true)) {
                 Text(load, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -488,13 +471,13 @@ private fun LoggedSets(w: Workout, lifts: LiftsUi) {
             lifts.comparisons[exerciseKey(name)]?.let { comparison ->
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (comparison.isProgress) {
-                        Icon(Icons.AutoMirrored.Rounded.TrendingUp, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Rounded.TrendingUp, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.width(6.dp))
                     }
                     Text(
                         comparison.label(lifts.imperial),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (comparison.isProgress) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = if (comparison.isProgress) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
+                        color = if (comparison.isProgress) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -525,7 +508,7 @@ fun SwapSheet(exerciseName: String, onDismiss: () -> Unit, onConfirm: (String) -
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 swapReasons.forEach { option ->
-                    FilterChip(selected = reason == option, onClick = { reason = option }, label = { Text(option) })
+                    Choice(reason == option, { reason = option }, option)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -536,11 +519,9 @@ fun SwapSheet(exerciseName: String, onDismiss: () -> Unit, onConfirm: (String) -
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
-            Button(
+            PrimaryButton(
                 onClick = { onConfirm(if (detail.isBlank()) reason else "$reason. $detail") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) { Text("Find a replacement") }
         }
     }

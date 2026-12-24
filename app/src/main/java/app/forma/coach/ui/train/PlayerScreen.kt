@@ -5,9 +5,14 @@ package app.forma.coach.ui.train
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,15 +21,21 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,20 +48,18 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,14 +76,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,11 +106,10 @@ import app.forma.coach.data.WorkoutStatus
 import app.forma.coach.data.WorkoutStep
 import app.forma.coach.data.durationLabel
 import app.forma.coach.data.exerciseKey
-import app.forma.coach.data.formatSeconds
 import app.forma.coach.data.formatWeight
 import app.forma.coach.data.hasLoad
 import app.forma.coach.data.liftHistory
-import app.forma.coach.data.loadLabel
+import app.forma.coach.data.loadWords
 import app.forma.coach.data.mergeWeights
 import app.forma.coach.data.ownedWeightsKg
 import app.forma.coach.data.parseWeightKg
@@ -101,19 +119,32 @@ import app.forma.coach.data.steps
 import app.forma.coach.data.usedKg
 import app.forma.coach.data.usesWeight
 import app.forma.coach.data.weightKg
+import app.forma.coach.data.weightNumber
 import app.forma.coach.data.weightNumberText
 import app.forma.coach.data.weightUnit
+import app.forma.coach.ui.components.Choice
+import app.forma.coach.ui.components.ExercisePlate
+import app.forma.coach.ui.components.LoadedBar
+import app.forma.coach.ui.components.Plate
+import app.forma.coach.ui.components.PrimaryButton
 import app.forma.coach.ui.components.ProgressBar
-import app.forma.coach.ui.components.RingProgress
-import app.forma.coach.ui.components.SectionCard
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
+import app.forma.coach.ui.components.SessionBar
+import app.forma.coach.ui.components.WeightPlate
+import app.forma.coach.ui.components.barPlates
+import app.forma.coach.ui.components.sideInsets
 import app.forma.coach.ui.nav.appViewModel
+import app.forma.coach.ui.theme.LocalFormaColors
 import app.forma.coach.ui.theme.NumberStyle
+import app.forma.coach.ui.theme.PlateColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -129,6 +160,8 @@ data class PlayerState(
     val missing: Boolean = false,
     val title: String = "",
     val steps: List<WorkoutStep> = emptyList(),
+    /** The sets behind the current one, done or skipped. */
+    val logs: List<SetLog> = emptyList(),
     val index: Int = 0,
     val phase: Phase = Phase.WORK,
     val prepLabel: String = "Get ready",
@@ -166,6 +199,10 @@ class PlayerViewModel(private val c: AppContainer, handle: SavedStateHandle) : V
     val cues: SharedFlow<Cue> = _cues
 
     private var logs: List<SetLog> = emptyList()
+        set(value) {
+            field = value
+            _state.update { it.copy(logs = value) }
+        }
     private var equipment: List<EquipmentItem> = emptyList()
     private var history: Map<String, List<LiftEntry>> = emptyMap()
     /** The weight last used on each exercise in this session, which carries on to its next set. */
@@ -199,6 +236,7 @@ class PlayerViewModel(private val c: AppContainer, handle: SavedStateHandle) : V
                 loaded = true,
                 title = workout.plan.title,
                 steps = steps,
+                logs = logs,
                 imperial = c.settings.profile.first().useImperial,
                 elapsed = workout.durationSeconds,
                 sounds = c.settings.sounds.first(),
@@ -469,56 +507,70 @@ fun PlayerScreen(onExit: () -> Unit, onFinished: () -> Unit) {
         return
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-    ) {
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onExit) { Icon(Icons.Rounded.Close, "Leave session") }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(step.blockName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "${state.index + 1} of ${state.steps.size} · ${clock(state.elapsed)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = { confirmFinish = true }) { Icon(Icons.Rounded.Flag, "Finish early") }
-        }
-        Spacer(Modifier.height(8.dp))
-        ProgressBar(state.index.toFloat() / state.steps.size, MaterialTheme.colorScheme.primary, height = 6.dp)
-
+    val resting = state.phase == Phase.REST
+    // A phone on its side: the count and what goes with it sit next to each other, so neither needs scrolling to.
+    val short = LocalConfiguration.current.screenHeightDp < 480
+    val bar = @Composable { modifier: Modifier ->
+        LoadedBar(
+            plates = barPlates(state.steps, state.logs) { state.weightFor(it) },
+            loaded = state.logs.size,
+            showNext = true,
+            modifier = modifier.clearAndSetSemantics { contentDescription = "Set ${state.index + 1} of ${state.steps.size}" },
+        )
+    }
+    val place = @Composable { modifier: Modifier ->
+        Text(
+            "${step.blockName}, ${clock(state.elapsed)}",
+            modifier,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (resting) RestLevel(state)
         Column(
             Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxSize()
+                .systemBarsPadding()
+                .displayCutoutPadding(),
         ) {
-            when (state.phase) {
-                Phase.REST -> RestContent(state, vm)
-                Phase.PREP -> PrepContent(state, step)
-                else -> WorkContent(state, step, vm)
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onExit) { Icon(Icons.Rounded.Close, "Leave session") }
+                if (short) {
+                    bar(Modifier.weight(1f).padding(horizontal = 8.dp))
+                    place(Modifier.widthIn(max = 220.dp).padding(horizontal = 8.dp))
+                } else {
+                    place(Modifier.weight(1f))
+                }
+                IconButton(onClick = { confirmFinish = true }) { Icon(Icons.Rounded.Flag, "Finish early") }
             }
-        }
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = vm::previous, enabled = state.index > 0 || state.phase == Phase.REST) {
-                Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Back")
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = vm::skip) {
-                Text(if (state.phase == Phase.REST) "Skip rest" else "Skip")
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp))
+            if (short) {
+                Row(Modifier.weight(1f).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                        StepCount(state, step, vm)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                            StepDetails(state, step, vm)
+                        }
+                        PlayerActions(state, step, vm, oneRow = !resting)
+                    }
+                }
+            } else {
+                bar(Modifier.padding(horizontal = 20.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                ) {
+                    StepCount(state, step, vm)
+                    Spacer(Modifier.height(if (resting) 36.dp else 20.dp))
+                    StepDetails(state, step, vm)
+                }
+                PlayerActions(state, step, vm, Modifier.padding(horizontal = 20.dp))
             }
         }
     }
@@ -536,112 +588,172 @@ fun PlayerScreen(onExit: () -> Unit, onFinished: () -> Unit) {
 
 private fun clock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
 
+/** The weight a step is done with: the one in use, for the exercise being done, else the one planned. */
+private fun PlayerState.weightFor(other: WorkoutStep): Double {
+    val current = step ?: return other.exercise.weightKg
+    return if (exerciseKey(other.exercise.name) == exerciseKey(current.exercise.name)) weightKg else other.exercise.weightKg
+}
+
+/** The buttons within reach of a thumb: the one thing to press now, and the ways around it. */
 @Composable
-private fun CountdownRing(state: PlayerState, caption: String, color: androidx.compose.ui.graphics.Color) {
-    RingProgress(
-        progress = if (state.phaseSeconds > 0) state.secondsLeft.toFloat() / state.phaseSeconds else 0f,
-        modifier = Modifier.size(220.dp),
-        color = color,
-        strokeWidth = 14.dp,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(clock(state.secondsLeft), style = NumberStyle.copy(fontSize = 56.sp), color = MaterialTheme.colorScheme.onSurface)
-            Text(caption, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun PlayerActions(state: PlayerState, step: WorkoutStep, vm: PlayerViewModel, modifier: Modifier = Modifier, oneRow: Boolean = false) {
+    val resting = state.phase == Phase.REST
+    val main = @Composable { size: Modifier ->
+        val big = size.heightIn(min = 64.dp)
+        when {
+            resting -> PrimaryButton(onClick = vm::skip, modifier = big) { Text("Skip rest", style = MaterialTheme.typography.titleLarge) }
+            state.phase == Phase.PREP -> Unit
+            step.exercise.isTimed -> PrimaryButton(onClick = vm::toggleTimer, modifier = big) {
+                Text(if (state.timerRunning) "Pause" else "Start", style = MaterialTheme.typography.titleLarge)
+            }
+            else -> PrimaryButton(onClick = vm::done, modifier = big) { Text("Done", style = MaterialTheme.typography.titleLarge) }
+        }
+    }
+    Column(modifier.padding(vertical = 8.dp)) {
+        if (!oneRow) main(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = vm::previous, enabled = state.index > 0 || resting) { Text("Back") }
+            if (oneRow) main(Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (resting) {
+                TextButton(onClick = { vm.addRest(15) }) { Text("Add 15 s") }
+                TextButton(onClick = vm::toggleTimer) { Text(if (state.timerRunning) "Pause" else "Resume") }
+            } else {
+                TextButton(onClick = vm::skip) { Text("Skip") }
+            }
+        }
+    }
+}
+
+/** The rest itself: yolk fills the screen and drains away as the time runs out. */
+@Composable
+private fun RestLevel(state: PlayerState) {
+    val field = LocalFormaColors.current.field
+    val level by animateFloatAsState(
+        if (state.phaseSeconds > 0) state.secondsLeft.toFloat() / state.phaseSeconds else 0f,
+        // Each second's drop takes a second, so the level never stops moving.
+        tween(1000, easing = LinearEasing),
+        label = "rest",
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val top = size.height * (1f - level)
+        drawRect(field, Offset(0f, top), Size(size.width, size.height - top))
+    }
+}
+
+/** Tabular figures carry space at their sides, which shows at this size. This lines them up with the text. */
+private val FlushLeft = Modifier.offset(x = (-6).dp)
+
+/** Numbers to read from the floor. Sized to the screen: at this size the reader's font scale has done its job. */
+@Composable
+private fun BigNumber(text: String, modifier: Modifier = Modifier) {
+    val size = with(LocalDensity.current) { (if (text.length > 4) 84.dp else 108.dp).toSp() }
+    Text(text, modifier, style = NumberStyle.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
+}
+
+@Composable
+private fun StepTitle(step: WorkoutStep) {
+    Text(step.exercise.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+    if (step.totalSets < 2) return
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "${if (step.isCircuit) "Round" else "Set"} ${step.setNumber} of ${step.totalSets}",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Something to count up or down, with the buttons at the page's edges where thumbs are. */
+@Composable
+private fun Stepper(less: String, more: String, onLess: () -> Unit, onMore: () -> Unit, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalIconButton(onClick = onLess, modifier = Modifier.size(60.dp), shape = MaterialTheme.shapes.large, colors = stepperColors()) {
+            Icon(Icons.Rounded.Remove, less)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { content() }
+        FilledTonalIconButton(onClick = onMore, modifier = Modifier.size(60.dp), shape = MaterialTheme.shapes.large, colors = stepperColors()) {
+            Icon(Icons.Rounded.Add, more)
         }
     }
 }
 
 @Composable
-private fun StepTitle(step: WorkoutStep) {
-    Text(step.exercise.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(4.dp))
-    Text(
-        when {
-            step.isCircuit -> "Round ${step.setNumber} of ${step.totalSets}"
-            step.totalSets > 1 -> "Set ${step.setNumber} of ${step.totalSets}"
-            else -> step.blockName
-        },
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
+private fun stepperColors() = IconButtonDefaults.filledTonalIconButtonColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+)
 
 @Composable
-private fun WorkContent(state: PlayerState, step: WorkoutStep, vm: PlayerViewModel) {
+private fun WorkCount(state: PlayerState, step: WorkoutStep, vm: PlayerViewModel) {
     val exercise = step.exercise
     StepTitle(step)
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(18.dp))
 
     if (exercise.isTimed) {
-        CountdownRing(
-            state,
-            caption = if (exercise.perSide) "side ${state.side} of 2" else if (state.timerRunning) "keep going" else "ready",
-            color = MaterialTheme.colorScheme.primary,
+        BigNumber(clock(state.secondsLeft), FlushLeft)
+        Text(
+            when {
+                exercise.perSide -> "Side ${state.side} of 2"
+                state.timerRunning -> "Keep going"
+                else -> "Ready when you are"
+            },
+            style = MaterialTheme.typography.titleLarge,
         )
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = vm::toggleTimer,
-            modifier = Modifier
-                .width(200.dp)
-                .height(56.dp),
-        ) {
-            Icon(if (state.timerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (state.timerRunning) "Pause" else "Start")
-        }
-        if (exercise.usesWeight) {
-            Spacer(Modifier.height(16.dp))
-            WeightControl(state, step, vm)
-        }
+        Spacer(Modifier.height(14.dp))
+        ProgressBar(if (state.phaseSeconds > 0) 1f - state.secondsLeft.toFloat() / state.phaseSeconds else 0f, height = 14.dp)
     } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = { vm.changeReps(-1) }, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Rounded.Remove, "One rep fewer")
-            }
-            Column(Modifier.width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${state.reps}", style = NumberStyle.copy(fontSize = 88.sp), color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    if (exercise.perSide) "reps each side" else "reps",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalIconButton(onClick = { vm.changeReps(1) }, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Rounded.Add, "One rep more")
+        Stepper("One rep fewer", "One rep more", { vm.changeReps(-1) }, { vm.changeReps(1) }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BigNumber("${state.reps}")
+                Text(if (exercise.perSide) "reps each side" else "reps", style = MaterialTheme.typography.titleLarge)
             }
         }
         if (state.reps != exercise.reps) {
             Text(
                 "Target was ${exercise.reps}. Logging what you actually did helps your trainer.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 10.dp),
             )
         }
-        if (exercise.usesWeight) {
-            Spacer(Modifier.height(16.dp))
-            WeightControl(state, step, vm)
-        }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = vm::done,
-            modifier = Modifier
-                .width(220.dp)
-                .height(60.dp),
-        ) {
-            Icon(Icons.Rounded.Check, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Done", style = MaterialTheme.typography.titleMedium)
-        }
     }
+}
 
-    if (exercise.hasLoad && !exercise.usesWeight) {
-        Spacer(Modifier.height(14.dp))
-        Text(exercise.load, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+/** What is happening now and the number that goes with it. */
+@Composable
+private fun StepCount(state: PlayerState, step: WorkoutStep, vm: PlayerViewModel) {
+    when (state.phase) {
+        Phase.REST -> {
+            Text("Rest", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(18.dp))
+            BigNumber(clock(state.secondsLeft), FlushLeft)
+        }
+        Phase.PREP -> {
+            StepTitle(step)
+            Spacer(Modifier.height(18.dp))
+            BigNumber("${state.secondsLeft}", FlushLeft)
+            Text(state.prepLabel, style = MaterialTheme.typography.titleLarge)
+        }
+        else -> WorkCount(state, step, vm)
     }
-    Spacer(Modifier.height(20.dp))
-    HowTo(step)
+}
+
+/** What goes with the number: the weight and how to do it, or what comes after the rest. */
+@Composable
+private fun StepDetails(state: PlayerState, step: WorkoutStep, vm: PlayerViewModel) {
+    when (state.phase) {
+        Phase.REST -> state.next?.let { NextUp(state, it) }
+        Phase.PREP -> if (state.side == 1) HowTo(step)
+        else -> {
+            if (step.exercise.usesWeight) {
+                WeightControl(state, step, vm)
+                Spacer(Modifier.height(20.dp))
+            } else if (step.exercise.hasLoad) {
+                Text(step.exercise.loadWords(state.imperial), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(20.dp))
+            }
+            HowTo(step)
+        }
+    }
 }
 
 /**
@@ -654,58 +766,34 @@ private fun WeightControl(state: PlayerState, step: WorkoutStep, vm: PlayerViewM
     var editing by rememberSaveable(step.blockIndex, step.exerciseIndex) { mutableStateOf(false) }
 
     if (state.weightKg > 0) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = { vm.stepWeight(false) }, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Rounded.Remove, "Lighter weight")
-            }
-            Column(
+        Stepper("Lighter weight", "Heavier weight", { vm.stepWeight(false) }, { vm.stepWeight(true) }) {
+            WeightPlate(
+                state.weightKg, state.imperial, 136.dp,
                 Modifier
-                    .padding(horizontal = 8.dp)
-                    .width(150.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClickLabel = "Type the weight") { editing = true }
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(formatWeight(state.weightKg, state.imperial), style = MaterialTheme.typography.headlineSmall)
-                Text("weight · tap to type", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilledTonalIconButton(onClick = { vm.stepWeight(true) }, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Rounded.Add, "Heavier weight")
-            }
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Type the weight") { editing = true },
+                showUnit = true,
+            )
         }
     } else {
-        FilledTonalButton(onClick = { editing = true }) {
-            Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("What weight are you using?")
-        }
+        SecondaryButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text("What weight are you using?") }
     }
 
     val asked = exercise.weightKg
-    val changed = asked > 0 && state.weightKg > 0 && !sameWeight(asked, state.weightKg)
+    val changed = asked > 0 && state.weightKg > 0 && weightNumber(asked, state.imperial) != weightNumber(state.weightKg, state.imperial)
     // The trainer's wording names the weight asked for, so it goes once another weight is in use.
-    val words = exercise.load.takeIf { exercise.hasLoad && !(changed && it.any(Char::isDigit)) }
+    val words = exercise.loadWords(state.imperial).takeIf { exercise.hasLoad && !(changed && it.any(Char::isDigit)) }
     val notes = buildList {
         if (changed) add("Your trainer suggested ${formatWeight(asked, state.imperial)}")
         state.lastTime?.let { add("Last time: ${it.text(state.imperial)}") }
         if (state.weightKg <= 0 && state.lastTime == null) add("Log it once and your trainer builds on it from here.")
     }
-    words?.let {
-        Text(
-            it,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.secondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-    }
+    words?.let { Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp)) }
     notes.forEach { note ->
         Text(
             note,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -739,7 +827,7 @@ private fun WeightDialog(currentKg: Double, imperial: Boolean, choices: List<Dou
         onDismissRequest = onDismiss,
         title = { Text("Weight you're using") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "For dumbbells or kettlebells, enter the weight of one. Your trainer moves you up from what you log here.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -761,7 +849,7 @@ private fun WeightDialog(currentKg: Double, imperial: Boolean, choices: List<Dou
                 if (choices.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        choices.forEach { kg -> AssistChip(onClick = { onSet(kg) }, label = { Text(formatWeight(kg, imperial)) }) }
+                        choices.forEach { kg -> Choice(sameWeight(kg, currentKg), { onSet(kg) }, formatWeight(kg, imperial)) }
                     }
                 }
             }
@@ -780,59 +868,37 @@ private fun WeightDialog(currentKg: Double, imperial: Boolean, choices: List<Dou
 @Composable
 private fun HowTo(step: WorkoutStep) {
     var open by remember(step.blockIndex, step.exerciseIndex) { mutableStateOf(step.setNumber == 1) }
-    SectionCard(padding = 14.dp) {
+    Column {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { open = !open },
+                .clickable { open = !open }
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("How to do it", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text("How to do it", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(top = 10.dp)) { ExerciseGuidance(step.exercise) }
+            Column(Modifier.padding(top = 4.dp)) { ExerciseGuidance(step.exercise) }
         }
     }
 }
 
+/** Shown during the rest because that is when there is time to change the weight. */
 @Composable
-private fun PrepContent(state: PlayerState, step: WorkoutStep) {
-    Text(state.prepLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
-    Spacer(Modifier.height(4.dp))
-    Text(step.exercise.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(20.dp))
-    CountdownRing(state, caption = step.exercise.targetLabel(), color = MaterialTheme.colorScheme.secondary)
-    Spacer(Modifier.height(20.dp))
-    if (state.side == 1) HowTo(step)
-}
-
-@Composable
-private fun RestContent(state: PlayerState, vm: PlayerViewModel) {
-    Text("Rest", style = MaterialTheme.typography.headlineMedium)
-    Spacer(Modifier.height(20.dp))
-    CountdownRing(state, caption = "breathe", color = MaterialTheme.colorScheme.tertiary)
-    Spacer(Modifier.height(20.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton(onClick = { vm.addRest(15) }) { Text("+15 s") }
-        FilledIconButton(onClick = vm::toggleTimer) {
-            Icon(if (state.timerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Pause or resume")
-        }
-    }
-    state.next?.let { next ->
-        Spacer(Modifier.height(24.dp))
-        SectionCard(padding = 14.dp) {
-            Text("UP NEXT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(next.exercise.name, style = MaterialTheme.typography.titleMedium)
+private fun NextUp(state: PlayerState, next: WorkoutStep) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ExercisePlate(next.exercise, state.imperial, 64.dp, kg = state.weightFor(next))
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("Next: ${next.exercise.name}", style = MaterialTheme.typography.titleLarge)
             Text(
                 buildString {
                     append(next.exercise.targetLabel())
-                    if (next.totalSets > 1) append(" · ${if (next.isCircuit) "round" else "set"} ${next.setNumber} of ${next.totalSets}")
-                    next.exercise.loadLabel(state.imperial).takeIf { it.isNotEmpty() }?.let { append(" · $it") }
+                    if (next.totalSets > 1) append(", ${if (next.isCircuit) "round" else "set"} ${next.setNumber} of ${next.totalSets}")
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
             )
         }
     }
@@ -854,6 +920,7 @@ data class FinishState(
     /** The weighted exercises of the session, for a last check of what was lifted. */
     val lifts: List<FinishLift> = emptyList(),
     val imperial: Boolean = false,
+    val session: Workout? = null,
     val saving: Boolean = false,
     /** The session was deleted while this screen was open. */
     val missing: Boolean = false,
@@ -912,6 +979,7 @@ class FinishViewModel(private val c: AppContainer, handle: SavedStateHandle) : V
                     val typed = current.lifts.filter { it.text != it.logged }.associate { it.key to it.text }
                     current.copy(
                         loaded = true,
+                        session = w,
                         title = w.plan.title,
                         duration = durationLabel(w.durationSeconds),
                         setsDone = w.completedSets,
@@ -967,108 +1035,130 @@ fun FinishScreen(onBackToPlayer: () -> Unit, onDone: () -> Unit) {
     BackHandler { onBackToPlayer() }
     LaunchedEffect(state.missing) { if (state.missing) onBackToPlayer() }
 
+    val colors = LocalFormaColors.current
     Column(
         Modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .verticalScroll(rememberScrollState()),
     ) {
-        Column {
-            Text("Session done", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-            Text(
-                "${state.title} · ${state.duration} · ${state.setsDone} of ${state.setsTotal} sets",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Surface(Modifier.fillMaxWidth(), color = colors.field, contentColor = colors.onField) {
+            Column(
+                Modifier
+                    .statusBarsPadding()
+                    .sideInsets()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 28.dp, bottom = 24.dp),
+            ) {
+                Text("Session done", Modifier.semantics { heading() }, style = MaterialTheme.typography.displayMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${state.title}. ${state.duration}, ${state.setsDone} of ${state.setsTotal} sets.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(Modifier.height(20.dp))
+                state.session?.let { SessionBar(it, height = 72.dp, arrive = true) }
+            }
         }
 
-        if (state.lifts.isNotEmpty()) {
-            SectionCard {
-                Text("Weights you used", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Check these before you save. Your trainer plans the next step up from them.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(
+            Modifier.sideInsets().padding(horizontal = 20.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            if (state.lifts.isNotEmpty()) {
+                Section("Weights you used") {
+                    Text(
+                        "Check these before you save. Your trainer plans the next step up from them.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.lifts.forEach { lift -> UsedWeight(lift, state.imperial) { vm.setLiftWeight(lift.key, it) } }
+                }
+            }
+
+            Section("How hard was that?") {
+                Text("${state.rpe} out of 10", style = MaterialTheme.typography.headlineMedium)
+                Slider(
+                    value = state.rpe.toFloat(),
+                    onValueChange = { vm.setRpe(it.toInt()) },
+                    valueRange = 1f..10f,
+                    steps = 8,
+                    colors = SliderDefaults.colors(
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent,
+                    ),
                 )
-                state.lifts.forEach { lift ->
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(lift.name, style = MaterialTheme.typography.bodyLarge)
-                            val note = when {
-                                lift.varied != null -> "Logged at ${lift.varied}. Typing here sets every set."
-                                lift.lastTime != null -> "Last time: ${lift.lastTime}"
-                                else -> null
-                            }
-                            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        OutlinedTextField(
-                            value = lift.text,
-                            onValueChange = { vm.setLiftWeight(lift.key, it) },
-                            suffix = { Text(weightUnit(state.imperial)) },
-                            placeholder = { Text("–") },
-                            singleLine = true,
-                            isError = lift.text.isNotBlank() && parseWeightKg(lift.text, state.imperial) == null,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.width(124.dp),
-                        )
+                Text(effortLabel(state.rpe), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Section("Overall it felt") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("too easy" to "Too easy", "just right" to "Just right", "too hard" to "Too hard").forEach { (value, label) ->
+                        Choice(state.feel == value, { vm.setFeel(value) }, label)
                     }
                 }
             }
-        }
 
-        SectionCard {
-            Text("How hard was that?", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${state.rpe}", style = NumberStyle.copy(fontSize = 44.sp))
-                Text(" / 10", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Slider(
-                value = state.rpe.toFloat(),
-                onValueChange = { vm.setRpe(it.toInt()) },
-                valueRange = 1f..10f,
-                steps = 8,
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = vm::setNotes,
+                label = { Text("Notes for your trainer (optional)") },
+                placeholder = { Text("e.g. push-ups felt strong, left knee twinged on lunges") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(effortLabel(state.rpe), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
 
-        SectionCard {
-            Text("Overall it felt…", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("too easy" to "Too easy", "just right" to "Just right", "too hard" to "Too hard").forEach { (value, label) ->
-                    androidx.compose.material3.FilterChip(
-                        selected = state.feel == value,
-                        onClick = { vm.setFeel(value) },
-                        label = { Text(label) },
-                    )
-                }
+            Column {
+                PrimaryButton(
+                    onClick = { vm.save(onDone) },
+                    enabled = state.loaded,
+                    busy = state.saving,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Save session") }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Your answers shape the next session: easy ones get progressed, hard ones get eased back.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+}
 
-        androidx.compose.material3.OutlinedTextField(
-            value = state.notes,
-            onValueChange = vm::setNotes,
-            label = { Text("Notes for your trainer (optional)") },
-            placeholder = { Text("e.g. push-ups felt strong, left knee twinged on lunges") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Button(
-            onClick = { vm.save(onDone) },
-            enabled = state.loaded && !state.saving,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-        ) { Text("Save session") }
-        Text(
-            "Your answers shape the next session: easy sessions get progressed, hard ones get eased back.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+/** One lift to confirm. The plate follows what is typed. */
+@Composable
+private fun UsedWeight(lift: FinishLift, imperial: Boolean, onChange: (String) -> Unit) {
+    val kg = parseWeightKg(lift.text, imperial)
+    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (kg != null && kg > 0) {
+            WeightPlate(kg, imperial, 48.dp)
+        } else {
+            Plate(PlateColor(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant), 48.dp) {
+                Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(lift.name, style = MaterialTheme.typography.titleMedium)
+            val note = when {
+                lift.varied != null -> "Logged at ${lift.varied}. Typing here sets every set."
+                lift.lastTime != null -> "Last time: ${lift.lastTime}"
+                else -> null
+            }
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.width(12.dp))
+        OutlinedTextField(
+            value = lift.text,
+            onValueChange = onChange,
+            suffix = { Text(weightUnit(imperial)) },
+            placeholder = { Text("–") },
+            singleLine = true,
+            isError = lift.text.isNotBlank() && kg == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.width(112.dp),
         )
     }
 }

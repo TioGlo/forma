@@ -1,30 +1,41 @@
 package app.forma.coach.ui.nav
 
-import androidx.navigation.NavBackStackEntry
-import androidx.lifecycle.Lifecycle
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +43,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -89,14 +100,70 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline create: (AppContain
     return viewModel(factory = viewModelFactory { initializer { create(container, createSavedStateHandle()) } })
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String)
 
 private val tabs = listOf(
-    Tab(Routes.TODAY, "Today", Icons.Rounded.WbSunny),
-    Tab(Routes.MEALS, "Meals", Icons.Rounded.Restaurant),
-    Tab(Routes.TRAIN, "Train", Icons.Rounded.FitnessCenter),
-    Tab(Routes.COACH, "Coach", Icons.Rounded.Forum),
+    Tab(Routes.TODAY, "Today"),
+    Tab(Routes.MEALS, "Meals"),
+    Tab(Routes.TRAIN, "Train"),
+    Tab(Routes.COACH, "Coach"),
 )
+
+/** Four short words need no pictures. The one you are on sits on yolk. */
+@Composable
+private fun TabBar(current: String?, onOpen: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.background(scheme.background)) {
+        HorizontalDivider(color = scheme.outlineVariant)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(pageInsets())
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.route == current
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+                        .selectable(selected, role = Role.Tab) { onOpen(tab.route) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The system bars and cutouts at a page's sides and bottom. */
+@Composable
+private fun pageInsets(): WindowInsets =
+    WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+/**
+ * Keeps a screen clear of the system bars at its sides and bottom. The top is each screen's own
+ * business, because some run their colour up behind the clock. With [bleed] the sides are too.
+ */
+@Composable
+private fun Page(bleed: Boolean = false, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(if (bleed) pageInsets().only(WindowInsetsSides.Bottom) else pageInsets()),
+    ) { content() }
+}
 
 private fun NavHostController.openTab(route: String) {
     navigate(route) {
@@ -137,20 +204,8 @@ fun FormaRoot() {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showTabs) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = route == tab.route,
-                            onClick = { nav.openTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
-            }
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { if (showTabs) TabBar(route, nav::openTab) },
     ) { padding ->
         NavHost(
             navController = nav,
@@ -172,52 +227,66 @@ fun FormaRoot() {
                 )
             }
             composable(Routes.TODAY) {
-                TodayScreen(
-                    onOpenSettings = { nav.open(Routes.SETTINGS) },
-                    onOpenMeals = { nav.openTab(Routes.MEALS) },
-                    onAddMeal = { day -> nav.open(Routes.addMeal(day)) },
-                    onOpenTrain = { nav.openTab(Routes.TRAIN) },
-                    onOpenWorkout = { id -> nav.open(Routes.workout(id)) },
-                    onOpenCoach = { nav.openTab(Routes.COACH) },
-                )
+                Page(bleed = true) {
+                    TodayScreen(
+                        onOpenSettings = { nav.open(Routes.SETTINGS) },
+                        onOpenMeals = { nav.openTab(Routes.MEALS) },
+                        onAddMeal = { day -> nav.open(Routes.addMeal(day)) },
+                        onOpenTrain = { nav.openTab(Routes.TRAIN) },
+                        onOpenWorkout = { id -> nav.open(Routes.workout(id)) },
+                        onOpenCoach = { nav.openTab(Routes.COACH) },
+                    )
+                }
             }
             composable(Routes.MEALS) {
-                MealsScreen(
-                    onAddMeal = { day -> nav.open(Routes.addMeal(day)) },
-                    onOpenMeal = { id -> nav.open(Routes.meal(id)) },
-                )
+                Page {
+                    MealsScreen(
+                        onAddMeal = { day -> nav.open(Routes.addMeal(day)) },
+                        onOpenMeal = { id -> nav.open(Routes.meal(id)) },
+                    )
+                }
             }
             composable(
                 Routes.ADD_MEAL,
                 arguments = listOf(navArgument("day") { type = NavType.StringType; defaultValue = "" }),
             ) { entry ->
-                AddMealScreen(
-                    onBack = { nav.back(entry) },
-                    // Called once the meal is stored, possibly after the app left the foreground.
-                    onSaved = { nav.popBackStack(Routes.ADD_MEAL, inclusive = true) },
-                    onOpenSettings = { nav.open(Routes.SETTINGS) },
-                )
+                Page {
+                    AddMealScreen(
+                        onBack = { nav.back(entry) },
+                        // Called once the meal is stored, possibly after the app left the foreground.
+                        onSaved = { nav.popBackStack(Routes.ADD_MEAL, inclusive = true) },
+                        onOpenSettings = { nav.open(Routes.SETTINGS) },
+                    )
+                }
             }
             composable(Routes.MEAL, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                MealDetailScreen(onBack = { nav.popBackStack(Routes.MEAL, inclusive = true) })
+                Page {
+                    MealDetailScreen(onBack = { nav.popBackStack(Routes.MEAL, inclusive = true) })
+                }
             }
             composable(Routes.TRAIN) {
-                TrainScreen(
-                    onOpenWorkout = { id -> nav.open(Routes.workout(id)) },
-                    onEditEquipment = { nav.open(Routes.EQUIPMENT) },
-                    onOpenSettings = { nav.open(Routes.SETTINGS) },
-                )
+                Page {
+                    TrainScreen(
+                        onOpenWorkout = { id -> nav.open(Routes.workout(id)) },
+                        onEditEquipment = { nav.open(Routes.EQUIPMENT) },
+                        onOpenSettings = { nav.open(Routes.SETTINGS) },
+                    )
+                }
             }
             composable(Routes.EQUIPMENT) { entry ->
-                EquipmentScreen(onBack = { nav.back(entry) })
+                Page {
+                    EquipmentScreen(onBack = { nav.back(entry) })
+                }
             }
             composable(Routes.WORKOUT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
-                WorkoutScreen(
-                    // Also runs after a delete, so it names the screen rather than relying on its state.
-                    onBack = { nav.popBackStack(Routes.WORKOUT, inclusive = true) },
-                    onStart = { nav.open(Routes.player(id)) },
-                )
+                Page {
+                    WorkoutScreen(
+                        // Also runs after a delete, so it names the screen rather than relying on its state.
+                        onBack = { nav.popBackStack(Routes.WORKOUT, inclusive = true) },
+                        onStart = { nav.open(Routes.player(id)) },
+                    )
+                }
             }
             composable(Routes.PLAYER, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
@@ -232,16 +301,22 @@ fun FormaRoot() {
                 )
             }
             composable(Routes.FINISH, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
-                FinishScreen(
-                    onBackToPlayer = { nav.popBackStack(Routes.FINISH, inclusive = true) },
-                    onDone = { nav.popBackStack(Routes.FINISH, inclusive = true) },
-                )
+                Page(bleed = true) {
+                    FinishScreen(
+                        onBackToPlayer = { nav.popBackStack(Routes.FINISH, inclusive = true) },
+                        onDone = { nav.popBackStack(Routes.FINISH, inclusive = true) },
+                    )
+                }
             }
             composable(Routes.COACH) {
-                CoachScreen(onOpenSettings = { nav.open(Routes.SETTINGS) })
+                Page {
+                    CoachScreen(onOpenSettings = { nav.open(Routes.SETTINGS) })
+                }
             }
             composable(Routes.SETTINGS) { entry ->
-                SettingsScreen(onBack = { nav.back(entry) })
+                Page {
+                    SettingsScreen(onBack = { nav.back(entry) })
+                }
             }
         }
     }

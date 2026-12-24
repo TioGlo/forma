@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.forma.coach.ui.components.PrimaryButton
 import app.forma.coach.ui.theme.FormaTheme
 
 /**
@@ -49,13 +49,13 @@ class PermissionsRationaleActivity : ComponentActivity() {
                     )
                     Paragraph(
                         "Where it goes",
-                        "Health data is stored only on this phone. When you ask the AI for something, a short text summary of the relevant numbers is sent to Anthropic's Claude API using your own API key, together with your request. It is not sold, not used for advertising, and not shared with anyone else.",
+                        "Health data is stored only on this phone. When you ask the AI for something, a short text summary of the relevant numbers is sent, together with your request, to the AI provider you chose (Anthropic or Google) using your own key. With the on-device model it never leaves the phone. It is not sold, not used for advertising, and not shared with anyone else.",
                     )
                     Paragraph(
                         "Your control",
                         "You can change or remove any permission at any time in Health Connect, and turn off writing in Forma's Settings. Forma keeps working without Health Connect.",
                     )
-                    Button(onClick = { finish() }) { Text("Close") }
+                    PrimaryButton(onClick = { finish() }) { Text("Close") }
                 }
             }
         }

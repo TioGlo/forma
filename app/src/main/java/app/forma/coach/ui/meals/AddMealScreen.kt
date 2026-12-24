@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,24 +25,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,36 +54,41 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.forma.coach.AppContainer
 import app.forma.coach.data.Days
+import app.forma.coach.data.Meal
 import app.forma.coach.data.MealAnalysis
 import app.forma.coach.data.MealItem
 import app.forma.coach.data.MealType
 import app.forma.coach.data.Nutrient
 import app.forma.coach.data.NutrientValues
 import app.forma.coach.data.PreparedPhoto
+import app.forma.coach.data.Profile
 import app.forma.coach.data.Targets
 import app.forma.coach.data.autoTargets
 import app.forma.coach.data.of
 import app.forma.coach.data.scaled
 import app.forma.coach.data.total
-import app.forma.coach.data.Profile
 import app.forma.coach.ui.components.ApiKeyNotice
+import app.forma.coach.ui.components.Choice
+import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.ErrorNotice
 import app.forma.coach.ui.components.FormaTopBar
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
+import app.forma.coach.ui.components.Plate
+import app.forma.coach.ui.components.PrimaryButton
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
+import app.forma.coach.ui.components.Stat
 import app.forma.coach.ui.components.ThinkingIndicator
 import app.forma.coach.ui.nav.appContainer
 import app.forma.coach.ui.nav.appViewModel
-import app.forma.coach.ui.theme.LocalDataColors
-import app.forma.coach.ui.theme.NumberStyle
+import app.forma.coach.ui.theme.PlateColor
 import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.time.LocalTime
@@ -97,6 +98,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -260,7 +262,7 @@ fun AddMealScreen(onBack: () -> Unit, onSaved: () -> Unit, onOpenSettings: () ->
         )
         when (state.stage) {
             AddStage.COMPOSE -> ComposeStage(state, vm, onOpenSettings)
-            AddStage.ANALYZING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AddStage.ANALYZING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                 ThinkingIndicator(
                     listOf(
                         "Looking at what's on the plate…",
@@ -269,7 +271,7 @@ fun AddMealScreen(onBack: () -> Unit, onSaved: () -> Unit, onOpenSettings: () ->
                         "Adding up vitamins and minerals…",
                         "Checking it against your day…",
                     ),
-                    Modifier.padding(32.dp),
+                    Modifier.padding(horizontal = 28.dp),
                 )
             }
             AddStage.REVIEW, AddStage.SAVING -> ReviewStage(state, vm)
@@ -315,55 +317,44 @@ private fun ComposeStage(state: AddMealState, vm: AddMealViewModel, onOpenSettin
     ) {
         if (!state.hasKey) ApiKeyNotice(onOpenSettings)
 
-        val shape = MaterialTheme.shapes.large
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(4f / 3f)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            val photo = state.photo
-            when {
-                state.photoLoading -> CircularProgressIndicator()
-                photo != null -> {
-                    AsyncImage(
-                        model = photo.jpeg,
-                        contentDescription = "Meal photo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    IconButton(
-                        onClick = vm::clearPhoto,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(36.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), CircleShape),
-                    ) { Icon(Icons.Rounded.Close, "Remove photo", tint = Color.White) }
+        val photo = state.photo
+        if (photo != null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f)
+                    .clip(MaterialTheme.shapes.large),
+            ) {
+                AsyncImage(
+                    model = photo.jpeg,
+                    contentDescription = "Meal photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                IconButton(
+                    onClick = vm::clearPhoto,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.medium),
+                ) { Icon(Icons.Rounded.Close, "Remove photo", tint = Color.White) }
+            }
+        } else {
+            val china = PlateColor(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface)
+            Plate(china, 230.dp, Modifier.align(Alignment.CenterHorizontally)) {
+                if (state.photoLoading) CircularProgressIndicator()
+                else Text("What are\nyou eating?", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(onClick = takePhoto, enabled = !state.photoLoading, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Take photo")
                 }
-                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Rounded.PhotoCamera, null, Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Show your coach the plate", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = takePhoto) {
-                            Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Take photo")
-                        }
-                        FilledTonalButton(onClick = pickPhoto) {
-                            Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Gallery")
-                        }
-                    }
+                SecondaryButton(onClick = pickPhoto, enabled = !state.photoLoading, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Gallery")
                 }
             }
         }
@@ -387,27 +378,17 @@ private fun ComposeStage(state: AddMealState, vm: AddMealViewModel, onOpenSettin
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MealType.entries.forEach { type ->
-                FilterChip(
-                    selected = state.mealType == type,
-                    onClick = { vm.setMealType(type) },
-                    label = { Text(type.label) },
-                )
+                Choice(state.mealType == type, { vm.setMealType(type) }, type.label)
             }
         }
 
         state.error?.let { ErrorNotice(it) }
 
-        Button(
+        PrimaryButton(
             onClick = vm::analyze,
             enabled = state.canAnalyze && !state.photoLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Analyze meal")
-        }
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Estimate this meal") }
     }
 }
 
@@ -423,7 +404,7 @@ private fun ReviewStage(state: AddMealState, vm: AddMealViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         state.photo?.let { photo ->
             AsyncImage(
@@ -432,7 +413,7 @@ private fun ReviewStage(state: AddMealState, vm: AddMealViewModel) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(200.dp)
                     .clip(MaterialTheme.shapes.large),
             )
         }
@@ -445,129 +426,81 @@ private fun ReviewStage(state: AddMealState, vm: AddMealViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (state.analyzedWithPhoto) Icons.Rounded.PhotoCamera else Icons.AutoMirrored.Rounded.Notes, null,
-                Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                when {
-                    !state.analyzedWithPhoto -> "Estimated from your description only. No photo was attached."
-                    state.description.isBlank() -> "Estimated from your photo."
-                    else -> "Estimated from your photo and your description."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        MealTotals(state.totals, analysis.confidence)
 
-        MealTotalsCard(state.totals, analysis.confidence)
+        if (analysis.summary.isNotBlank()) Text(analysis.summary, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            when {
+                !state.analyzedWithPhoto -> "Estimated from your description only. No photo was attached."
+                state.description.isBlank() -> "Estimated from your photo."
+                else -> "Estimated from your photo and your description."
+            } + if (analysis.assumptions.isBlank()) "" else " ${analysis.assumptions}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-        if (analysis.summary.isNotBlank()) {
-            Text(analysis.summary, style = MaterialTheme.typography.bodyLarge)
-        }
-
-        SectionCard {
-            SectionLabel("How much of it did you eat?")
-            Spacer(Modifier.height(8.dp))
+        Section("How much did you eat?") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                portionOptions.forEach { (value, label) ->
-                    FilterChip(selected = state.portion == value, onClick = { vm.setPortion(value) }, label = { Text(label) })
-                }
+                portionOptions.forEach { (value, label) -> Choice(state.portion == value, { vm.setPortion(value) }, label) }
             }
         }
 
-        ItemsCard(state.items, state.portion, onRemove = if (state.items.size > 1) vm::removeItem else null)
+        MealItems(state.items, state.portion, onRemove = if (state.items.size > 1) vm::removeItem else null)
 
-        NutrientBreakdown(state.totals, state.targets, "Full nutrient breakdown")
+        NutrientBreakdown(state.totals, state.targets, "All nutrients")
 
-        if (analysis.assumptions.isNotBlank()) {
-            SectionCard {
-                SectionLabel("Assumed")
-                Spacer(Modifier.height(6.dp))
-                Text(analysis.assumptions, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
         if (analysis.coachNote.isNotBlank()) CoachNote(analysis.coachNote)
 
         state.error?.let { ErrorNotice(it) }
 
-        Button(
-            onClick = vm::save,
-            enabled = !saving && state.items.isNotEmpty(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-        ) {
-            if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            else Text("Save to log")
-        }
-        TextButton(onClick = vm::backToCompose, enabled = !saving, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Not right? Add detail and re-analyze")
+        Column {
+            PrimaryButton(
+                onClick = vm::save,
+                enabled = state.items.isNotEmpty(),
+                busy = saving,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save meal") }
+            TextButton(onClick = vm::backToCompose, enabled = !saving, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Not right? Add detail and estimate again")
+            }
         }
     }
 }
 
+/** What a meal comes to: calories as the headline, the rest in a line of its own. */
 @Composable
-fun MealTotalsCard(totals: NutrientValues, confidence: String?) {
-    val colors = LocalDataColors.current
-    SectionCard(color = MaterialTheme.colorScheme.primaryContainer) {
-        val on = MaterialTheme.colorScheme.onPrimaryContainer
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("${totals.of(Nutrient.CALORIES).roundToInt()}", style = NumberStyle.copy(fontSize = 44.sp), color = on)
-            Spacer(Modifier.width(6.dp))
-            Text("kcal", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = on)
-            Spacer(Modifier.weight(1f))
-            if (!confidence.isNullOrBlank()) {
-                Surface(color = on.copy(alpha = 0.12f), shape = CircleShape, modifier = Modifier.padding(bottom = 8.dp)) {
-                    Text(
-                        "${confidence.replaceFirstChar { it.uppercase() }} confidence",
-                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = on,
-                    )
-                }
-            }
-        }
+fun MealTotals(totals: NutrientValues, confidence: String?) {
+    Column {
+        Text("%,d kcal".format(totals.of(Nutrient.CALORIES).roundToInt()), style = MaterialTheme.typography.displayMedium)
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MacroPill("Protein", totals.of(Nutrient.PROTEIN), colors.protein, Modifier.weight(1f))
-            MacroPill("Carbs", totals.of(Nutrient.CARBS), colors.carbs, Modifier.weight(1f))
-            MacroPill("Fat", totals.of(Nutrient.FAT), colors.fat, Modifier.weight(1f))
-            MacroPill("Fiber", totals.of(Nutrient.FIBER), colors.good, Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(
+                "protein" to Nutrient.PROTEIN,
+                "carbs" to Nutrient.CARBS,
+                "fat" to Nutrient.FAT,
+                "fiber" to Nutrient.FIBER,
+            ).forEach { (label, nutrient) -> Stat("${totals.of(nutrient).roundToInt()} g", label, Modifier.weight(1f)) }
+        }
+        val caution = when (confidence?.lowercase()) {
+            "low" -> "Treat this as a rough guess."
+            "medium" -> "A fair estimate. Hidden fats and sauces could move it a little."
+            else -> null
+        }
+        if (caution != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(caution, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun MacroPill(label: String, grams: Double, color: Color, modifier: Modifier = Modifier) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(color),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            Text("${grams.roundToInt()} g", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-@Composable
-fun ItemsCard(items: List<MealItem>, portion: Double, onRemove: ((Int) -> Unit)?) {
-    SectionCard {
-        SectionLabel("What's in it")
+fun MealItems(items: List<MealItem>, portion: Double, onRemove: ((Int) -> Unit)?) {
+    Section("On the plate") {
         items.forEachIndexed { index, item ->
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(item.name, style = MaterialTheme.typography.titleSmall)
+                    Text(item.name, style = MaterialTheme.typography.titleMedium)
                     Text(
                         item.portion.ifBlank { "${item.grams.roundToInt()} g" },
                         style = MaterialTheme.typography.bodySmall,
@@ -579,25 +512,11 @@ fun ItemsCard(items: List<MealItem>, portion: Double, onRemove: ((Int) -> Unit)?
                     style = MaterialTheme.typography.labelLarge,
                 )
                 if (onRemove != null) {
-                    IconButton(onClick = { onRemove(index) }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Close, "Remove ${item.name}", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = { onRemove(index) }) {
+                        Icon(Icons.Rounded.Close, "Remove ${item.name}", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun CoachNote(text: String, label: String = "Coach") {
-    SectionCard(color = MaterialTheme.colorScheme.tertiaryContainer) {
-        val on = MaterialTheme.colorScheme.onTertiaryContainer
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = on)
-            Spacer(Modifier.width(8.dp))
-            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = on)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = on)
     }
 }

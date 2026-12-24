@@ -2,13 +2,8 @@
 
 package app.forma.coach.ui.train
 
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.AlertDialog
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,74 +26,82 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.SelfImprovement
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.units.Energy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.forma.coach.AppContainer
-import app.forma.coach.data.durationLabel
 import app.forma.coach.data.Days
 import app.forma.coach.data.EquipmentItem
+import app.forma.coach.data.EquipmentPresets
 import app.forma.coach.data.LiftSummary
-import app.forma.coach.data.formatWeight
-import app.forma.coach.data.liftSummaries
-import app.forma.coach.data.mergeWeights
-import app.forma.coach.data.needsWeights
-import app.forma.coach.data.parseWeightListKg
-import app.forma.coach.data.sameWeight
-import app.forma.coach.data.weightUnit
-import app.forma.coach.data.weightsLabel
 import app.forma.coach.data.Profile
 import app.forma.coach.data.TrainingStats
 import app.forma.coach.data.Workout
 import app.forma.coach.data.WorkoutRequest
 import app.forma.coach.data.WorkoutStatus
+import app.forma.coach.data.durationLabel
+import app.forma.coach.data.formatWeight
+import app.forma.coach.data.liftSummaries
+import app.forma.coach.data.lifts
+import app.forma.coach.data.mergeWeights
+import app.forma.coach.data.needsWeights
+import app.forma.coach.data.parseWeightListKg
+import app.forma.coach.data.sameWeight
 import app.forma.coach.data.trainingStats
+import app.forma.coach.data.weightUnit
+import app.forma.coach.data.weightsLabel
 import app.forma.coach.ui.components.ApiKeyNotice
+import app.forma.coach.ui.components.BodyweightPlate
+import app.forma.coach.ui.components.Choice
+import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.ErrorNotice
-import app.forma.coach.ui.components.SectionCard
-import app.forma.coach.ui.components.SectionLabel
-import app.forma.coach.ui.components.StatTile
+import app.forma.coach.ui.components.FormaTopBar
+import app.forma.coach.ui.components.PrimaryButton
+import app.forma.coach.ui.components.SecondaryButton
+import app.forma.coach.ui.components.Section
+import app.forma.coach.ui.components.SessionBar
 import app.forma.coach.ui.components.ThinkingIndicator
+import app.forma.coach.ui.components.WeightPlate
 import app.forma.coach.ui.nav.appViewModel
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -189,14 +194,6 @@ class TrainViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-fun workoutIcon(type: String): ImageVector = when (type) {
-    "hiit" -> Icons.Rounded.Bolt
-    "yoga" -> Icons.Rounded.SelfImprovement
-    "mobility" -> Icons.Rounded.AccessibilityNew
-    "cardio" -> Icons.AutoMirrored.Rounded.DirectionsRun
-    else -> Icons.Rounded.FitnessCenter
-}
-
 private val typeOptions = listOf(
     "auto" to "Coach's pick",
     "strength" to "Strength",
@@ -246,7 +243,7 @@ fun TrainScreen(onOpenWorkout: (Long) -> Unit, onEditEquipment: () -> Unit, onOp
     }
 
     if (state.generating) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
             ThinkingIndicator(
                 listOf(
                     "Reading your training history…",
@@ -255,7 +252,7 @@ fun TrainScreen(onOpenWorkout: (Long) -> Unit, onEditEquipment: () -> Unit, onOp
                     "Setting sets, reps and rests…",
                     "Writing your coaching cues…",
                 ),
-                Modifier.padding(32.dp),
+                Modifier.padding(horizontal = 28.dp),
             )
         }
         return
@@ -264,80 +261,48 @@ fun TrainScreen(onOpenWorkout: (Long) -> Unit, onEditEquipment: () -> Unit, onOp
     Column(
         Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(34.dp),
     ) {
         Column {
-            Text("Train", style = MaterialTheme.typography.headlineMedium)
+            Text("Train", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(4.dp))
             Text(
-                "Your trainer builds each session around your kit and how the last one went.",
-                style = MaterialTheme.typography.bodyMedium,
+                state.stats?.takeIf { it.totalSessions > 0 }?.let { trainedSoFar(it, state.profile.sessionsPerWeek) }
+                    ?: "Your trainer builds each session around your equipment and how the last one went.",
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         if (state.loaded && !state.hasKey) ApiKeyNotice(onOpenSettings)
 
-        state.stats?.takeIf { it.totalSessions > 0 }?.let { stats ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("${stats.totalSessions}", "sessions", Icons.Rounded.EmojiEvents, Modifier.weight(1f))
-                StatTile(
-                    "${stats.sessionsThisWeek}/${state.profile.sessionsPerWeek}", "this week", Icons.Rounded.FitnessCenter,
-                    Modifier.weight(1f),
-                )
-                StatTile(
-                    "${stats.weekStreak} wk", "streak", Icons.Rounded.LocalFireDepartment, Modifier.weight(1f),
-                    MaterialTheme.colorScheme.secondary,
-                )
-                StatTile("${stats.totalMinutes}", "minutes", Icons.Rounded.Timer, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
-            }
-        }
-
         state.unfinished.forEach { workout ->
-            val active = workout.status == WorkoutStatus.ACTIVE
-            SectionCard(color = MaterialTheme.colorScheme.primaryContainer) {
-                val on = MaterialTheme.colorScheme.onPrimaryContainer
-                Text(if (active) "IN PROGRESS" else "READY WHEN YOU ARE", style = MaterialTheme.typography.labelSmall, color = on)
-                Spacer(Modifier.height(6.dp))
-                Text(workout.plan.title, style = MaterialTheme.typography.titleLarge, color = on)
-                Text(
-                    buildString {
-                        append("${workout.plan.estimatedMinutes} min · ${workout.plan.focus}")
-                        if (active && workout.completedSets > 0) append(" · ${workout.completedSets} of ${workout.totalSteps} sets done")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = on,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onOpenWorkout(workout.id) }) { Text(if (active) "Continue" else "View session") }
-                    TextButton(
-                        // Logged sets are only thrown away on purpose.
-                        onClick = { if (workout.completedSets > 0) confirmDiscard = workout else vm.discard(workout.id) },
-                    ) { Text("Discard", color = on) }
-                }
-            }
+            Unfinished(
+                workout,
+                onOpen = { onOpenWorkout(workout.id) },
+                // Logged sets are only thrown away on purpose.
+                onDiscard = { if (workout.completedSets > 0) confirmDiscard = workout else vm.discard(workout.id) },
+            )
         }
 
-        SectionCard {
-            SectionLabel(if (state.unfinished.isEmpty()) "Build today's session" else "Or build a different one")
-            Spacer(Modifier.height(14.dp))
-
-            ChoiceRow("What kind?", typeOptions, state.request.type) { v -> vm.setRequest { it.copy(type = v) } }
-            Spacer(Modifier.height(14.dp))
-            ChoiceRow("How long?", minuteOptions.map { it to "$it min" }, state.request.minutes) { v ->
+        Section(if (state.unfinished.isEmpty()) "Build today's session" else "Build a different one") {
+            ChoiceRow("Kind", typeOptions, state.request.type) { v -> vm.setRequest { it.copy(type = v) } }
+            Spacer(Modifier.height(16.dp))
+            ChoiceRow("Length", minuteOptions.map { it to "$it min" }, state.request.minutes) { v ->
                 vm.setRequest { it.copy(minutes = v) }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             ChoiceRow("Energy today", energyOptions, state.request.energy) { v -> vm.setRequest { it.copy(energy = v) } }
             if (state.request.type in setOf("auto", "strength", "hiit")) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 ChoiceRow("Focus", focusOptions, state.request.focus) { v -> vm.setRequest { it.copy(focus = v) } }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 value = state.request.note,
                 onValueChange = { text -> vm.setRequest { it.copy(note = text.take(300)) } },
@@ -352,52 +317,71 @@ fun TrainScreen(onOpenWorkout: (Long) -> Unit, onEditEquipment: () -> Unit, onOp
                 ErrorNotice(it)
             }
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = vm::generate,
-                enabled = state.hasKey,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+            PrimaryButton(onClick = vm::generate, enabled = state.hasKey, modifier = Modifier.fillMaxWidth()) {
                 Text("Create my session")
             }
         }
 
-        SectionCard(onClick = onEditEquipment) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    SectionLabel("Your equipment")
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (state.equipment.isEmpty()) "Bodyweight only. Tap to add what you have."
-                        else state.equipment.joinToString(", ") { item ->
-                            if (item.weightsKg.isEmpty()) item.name
-                            else "${item.name} (${item.weightsKg.joinToString(", ") { formatWeight(it, state.profile.useImperial) }})"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    state.equipment.filter { it.needsWeights }.takeIf { it.isNotEmpty() }?.let { missing ->
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Add the weights you have for ${missing.joinToString(" and ") { it.name.lowercase() }}, so your trainer can set real loads and move you up.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+        if (state.lifts.isNotEmpty()) Lifts(state.lifts, state.profile.useImperial)
+
+        Section(
+            "Your equipment",
+            action = { TextButton(onClick = onEditEquipment) { Text(if (state.equipment.isEmpty()) "Add" else "Edit") } },
+        ) {
+            Text(
+                if (state.equipment.isEmpty()) "Nothing listed, so sessions use bodyweight only."
+                else state.equipment.joinToString(", ") { item ->
+                    if (item.weightsKg.isEmpty()) item.name
+                    else "${item.name} (${item.weightsKg.joinToString(", ") { formatWeight(it, state.profile.useImperial) }})"
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            state.equipment.filter { it.needsWeights }.takeIf { it.isNotEmpty() }?.let { missing ->
+                Spacer(Modifier.height(14.dp))
+                CoachNote("Which weights do you have for ${missing.joinToString(" and ") { it.name.lowercase() }}? Once I know, I can set real loads and move you up.") {
+                    Spacer(Modifier.height(14.dp))
+                    PrimaryButton(onClick = onEditEquipment) { Text("Add my weights") }
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        if (state.lifts.isNotEmpty()) LiftsCard(state.lifts, state.profile.useImperial)
-
         if (state.history.isNotEmpty()) {
-            SectionLabel("History", Modifier.padding(top = 4.dp))
-            state.history.take(30).forEach { workout -> HistoryRow(workout) { onOpenWorkout(workout.id) } }
+            Section("Past sessions") {
+                state.history.take(30).forEachIndexed { index, workout ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 60.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    PastSession(workout, state.profile.useImperial) { onOpenWorkout(workout.id) }
+                }
+            }
+        }
+    }
+}
+
+/** "12 sessions so far, 2 of 3 this week. 4 weeks in a row." */
+private fun trainedSoFar(stats: TrainingStats, weeklyGoal: Int): String = buildString {
+    append(if (stats.totalSessions == 1) "1 session" else "${stats.totalSessions} sessions")
+    append(" and ${stats.totalMinutes} minutes so far, ")
+    append(if (stats.sessionsThisWeek > weeklyGoal) "${stats.sessionsThisWeek} this week." else "${stats.sessionsThisWeek} of $weeklyGoal this week.")
+    if (stats.weekStreak > 1) append(" That's ${stats.weekStreak} weeks in a row.")
+}
+
+@Composable
+private fun Unfinished(workout: Workout, onOpen: () -> Unit, onDiscard: () -> Unit) {
+    val active = workout.status == WorkoutStatus.ACTIVE
+    Column {
+        Text(workout.plan.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (active) "In progress, ${workout.completedSets} of ${workout.totalSteps} sets done."
+            else "${workout.plan.estimatedMinutes} minutes. ${workout.plan.focus}",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        SessionBar(workout)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(onClick = onOpen) { Text(if (active) "Continue" else "View session") }
+            TextButton(onClick = onDiscard) { Text("Discard") }
         }
     }
 }
@@ -405,51 +389,40 @@ fun TrainScreen(onOpenWorkout: (Long) -> Unit, onEditEquipment: () -> Unit, onOp
 @Composable
 private fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Text(label, style = MaterialTheme.typography.titleSmall)
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, text) ->
-            FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(text) })
-        }
+        options.forEach { (value, text) -> Choice(value == selected, { onSelect(value) }, text) }
     }
 }
 
-/** Where each weighted lift started and where it is now. */
+/** Where each weighted lift started and where it is now, as the plates themselves. */
 @Composable
-private fun LiftsCard(lifts: List<LiftSummary>, imperial: Boolean) {
+private fun Lifts(lifts: List<LiftSummary>, imperial: Boolean) {
     var all by rememberSaveable { mutableStateOf(false) }
-    SectionCard {
-        SectionLabel("Your lifts")
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "The weight you log on each set. Your trainer moves you up from here.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Section("Your lifts") {
         (if (all) lifts else lifts.take(5)).forEach { lift ->
             val gained = lift.latest.topKg - lift.first.topKg
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val moved = !sameWeight(gained, 0.0)
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(88.dp)) {
+                    if (moved) WeightPlate(lift.first.topKg, imperial, 40.dp, Modifier.align(Alignment.CenterStart))
+                    WeightPlate(lift.latest.topKg, imperial, 56.dp, Modifier.align(Alignment.CenterEnd))
+                }
+                Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(lift.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(lift.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            lift.sessions < 2 -> "First logged at ${formatWeight(lift.latest.topKg, imperial)}"
+                            !moved -> "${formatWeight(lift.latest.topKg, imperial)} over ${lift.sessions} sessions"
+                            gained > 0 -> "Up ${formatWeight(gained, imperial)} in ${lift.sessions} sessions"
+                            else -> "Down ${formatWeight(-gained, imperial)} over ${lift.sessions} sessions"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Text(
                         "Last: ${lift.latest.text(imperial)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        when {
-                            lift.sessions < 2 -> formatWeight(lift.latest.topKg, imperial)
-                            sameWeight(gained, 0.0) -> formatWeight(lift.latest.topKg, imperial)
-                            else -> "${formatWeight(lift.first.topKg, imperial)} → ${formatWeight(lift.latest.topKg, imperial)}"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (gained > 0 && !sameWeight(gained, 0.0)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        if (lift.sessions == 1) "1 session" else "${lift.sessions} sessions",
-                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -462,33 +435,27 @@ private fun LiftsCard(lifts: List<LiftSummary>, imperial: Boolean) {
 }
 
 @Composable
-private fun HistoryRow(workout: Workout, onClick: () -> Unit) {
-    SectionCard(onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) { Icon(workoutIcon(workout.plan.type), null, tint = MaterialTheme.colorScheme.primary) }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(workout.plan.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val date = Days.dateOf(workout.completedAt ?: workout.createdAt)
-                Text(
-                    "${date.format(DateTimeFormatter.ofPattern("EEE d MMM"))} · ${durationLabel(workout.durationSeconds)} · " +
-                        "${workout.completedSets}/${workout.totalSteps} sets",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            workout.rpe?.let {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("$it/10", style = MaterialTheme.typography.titleSmall)
-                    Text("effort", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+private fun PastSession(workout: Workout, imperial: Boolean, onClick: () -> Unit) {
+    val heaviest = remember(workout) { workout.lifts().values.maxOfOrNull { it.topKg } }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (heaviest != null) WeightPlate(heaviest, imperial, 44.dp)
+        else BodyweightPlate(44.dp, yoga = workout.plan.type == "yoga")
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(workout.plan.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val date = Days.dateOf(workout.completedAt ?: workout.createdAt).format(DateTimeFormatter.ofPattern("EEE d MMM"))
+            Text(
+                "$date, ${durationLabel(workout.durationSeconds)}, ${workout.completedSets} of ${workout.totalSteps} sets" +
+                    (workout.rpe?.let { ", effort $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -509,27 +476,23 @@ fun EquipmentScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .imePadding(),
     ) {
-        app.forma.coach.ui.components.FormaTopBar("Your equipment", onBack = onBack)
+        FormaTopBar("Your equipment", onBack = onBack)
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(
                 "Sessions only use what's listed here. For anything that comes in weights, add the ones you have: your trainer picks from them and moves you up to the next one when you're ready.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                app.forma.coach.data.EquipmentPresets.forEach { preset ->
-                    FilterChip(
-                        selected = items.any { it.id == preset.id },
-                        onClick = { vm.toggle(preset.id, preset.name) },
-                        label = { Text(preset.name) },
-                    )
+                EquipmentPresets.forEach { preset ->
+                    Choice(items.any { it.id == preset.id }, { vm.toggle(preset.id, preset.name) }, preset.name)
                 }
             }
 
@@ -543,17 +506,16 @@ fun EquipmentScreen(onBack: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                OutlinedButton(onClick = vm::addCustom, enabled = custom.isNotBlank()) { Text("Add") }
+                SecondaryButton(onClick = vm::addCustom, enabled = custom.isNotBlank(), modifier = Modifier.padding(top = 8.dp).heightIn(min = 56.dp)) { Text("Add") }
             }
 
-            if (items.isNotEmpty()) SectionLabel("Details", Modifier.padding(top = 6.dp))
             items.forEach { item ->
-                val hint = app.forma.coach.data.EquipmentPresets.firstOrNull { it.id == item.id }?.detailHint.orEmpty()
-                SectionCard(padding = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { vm.remove(item.id) }) { Text("Remove") }
-                    }
+                val hint = EquipmentPresets.firstOrNull { it.id == item.id }?.detailHint.orEmpty()
+                Section(
+                    item.name,
+                    Modifier.padding(top = 8.dp),
+                    action = { TextButton(onClick = { vm.remove(item.id) }) { Text("Remove") } },
+                ) {
                     item.weightsLabel()?.let { label -> WeightsEditor(item, label, imperial, vm) }
                     OutlinedTextField(
                         value = item.detail,
@@ -577,19 +539,17 @@ private fun WeightsEditor(item: EquipmentItem, label: String, imperial: Boolean,
     val add = {
         if (vm.addWeights(item.id, text)) text = ""
     }
-    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (item.weightsKg.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item.weightsKg.forEach { kg ->
-                InputChip(
-                    selected = false,
-                    onClick = { vm.removeWeight(item.id, kg) },
-                    label = { Text(formatWeight(kg, imperial)) },
-                    trailingIcon = { Icon(Icons.Rounded.Close, "Remove ${formatWeight(kg, imperial)}", Modifier.size(16.dp)) },
-                )
-            }
+        FlowRow(
+            Modifier.padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item.weightsKg.forEach { kg -> OwnedPlate(kg, imperial) { vm.removeWeight(item.id, kg) } }
         }
     }
+    Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = text,
@@ -602,9 +562,34 @@ private fun WeightsEditor(item: EquipmentItem, label: String, imperial: Boolean,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
-        OutlinedButton(onClick = add, enabled = text.isNotBlank()) { Text("Add") }
+        SecondaryButton(onClick = add, enabled = text.isNotBlank(), modifier = Modifier.padding(top = 8.dp).heightIn(min = 56.dp)) { Text("Add") }
     }
     Spacer(Modifier.height(10.dp))
+}
+
+/** A weight on the rack. The cross takes it off. */
+@Composable
+private fun OwnedPlate(kg: Double, imperial: Boolean, onRemove: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(64.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClickLabel = "Remove ${formatWeight(kg, imperial)}", role = Role.Button, onClick = onRemove),
+    ) {
+        WeightPlate(kg, imperial, 58.dp, Modifier.align(Alignment.BottomStart))
+        Icon(
+            Icons.Rounded.Close, null,
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(20.dp)
+                .background(scheme.background, CircleShape)
+                .padding(2.dp)
+                .background(scheme.onSurface, CircleShape)
+                .padding(2.dp),
+            tint = scheme.background,
+        )
+    }
 }
 
 class EquipmentViewModel(private val c: AppContainer) : ViewModel() {

@@ -86,12 +86,27 @@ val Exercise.usesWeight: Boolean
         return weightWords.any { it in kit }
     }
 
+private val weightRange = Regex("\\d\\s*(-|–|/|to|or)\\s*\\d")
+
+/**
+ * The trainer's words for the load, with a weight named in the other unit converted: a plan keeps
+ * the wording it was made with when the user switches units. Ranges are left as written.
+ */
+fun Exercise.loadWords(imperial: Boolean): String {
+    if (weightRange.containsMatchIn(load)) return load
+    return loadPattern.replace(load) { match ->
+        val pounds = match.groupValues[2].first().lowercaseChar() in "lp"
+        val value = match.groupValues[1].replace(',', '.').toDoubleOrNull()
+        if (pounds == imperial || value == null) match.value else formatWeight(weightToKg(value, pounds), imperial)
+    }
+}
+
 /** What to show as the load: the trainer's words, with the number in front when the words leave it out. */
 fun Exercise.loadLabel(imperial: Boolean): String {
     val kg = weightKg
     return when {
-        kg > 0 && hasLoad && load.none { it.isDigit() } -> "${formatWeight(kg, imperial)} · $load"
-        hasLoad -> load
+        kg > 0 && hasLoad && load.none { it.isDigit() } -> "${formatWeight(kg, imperial)}, $load"
+        hasLoad -> loadWords(imperial)
         kg > 0 -> formatWeight(kg, imperial)
         else -> ""
     }
@@ -120,11 +135,12 @@ fun ownedWeightsKg(exercise: Exercise, equipment: List<EquipmentItem>): List<Dou
  * has; otherwise it steps by a size that suits their unit.
  */
 fun stepWeightKg(currentKg: Double, up: Boolean, owned: List<Double>, imperial: Boolean): Double {
+    val current = weightNumber(currentKg, imperial)
     if (owned.isNotEmpty()) {
-        val next = if (up) owned.firstOrNull { it > currentKg + SAME_KG } else owned.lastOrNull { it < currentKg - SAME_KG }
+        // Compared as shown: 25 lb and 11.25 kg read the same in kilograms, and a step has to change the number.
+        val next = if (up) owned.firstOrNull { weightNumber(it, imperial) > current } else owned.lastOrNull { weightNumber(it, imperial) < current }
         return next ?: currentKg
     }
-    val current = weightNumber(currentKg, imperial)
     val step = when {
         !imperial -> 1.0
         if (up) current < 20 else current <= 20 -> 1.0

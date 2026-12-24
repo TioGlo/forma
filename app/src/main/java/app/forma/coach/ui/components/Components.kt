@@ -3,6 +3,7 @@
 package app.forma.coach.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,34 +13,50 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,14 +71,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -75,15 +90,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.forma.coach.data.Meal
 import app.forma.coach.data.Nutrient
 import app.forma.coach.data.formatAmount
+import app.forma.coach.ui.theme.LocalFormaColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+
+/** Keeps content clear of a cutout or bar at the sides, on screens whose colour runs to the edge. */
+@Composable
+fun Modifier.sideInsets(): Modifier =
+    windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
 
 @Composable
 fun FormaTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.background,
     actions: @Composable () -> Unit = {},
 ) {
     TopAppBar(
@@ -97,19 +120,45 @@ fun FormaTopBar(
         },
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.background,
+            containerColor = containerColor,
+            scrolledContainerColor = containerColor,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),
     )
 }
 
-/** The app's standard content card. */
+/** A titled part of a page. Its content sits straight on the page; space separates it from the next. */
 @Composable
-fun SectionCard(
+fun Section(
+    title: String,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            action?.invoke()
+        }
+        Spacer(Modifier.height(6.dp))
+        content()
+    }
+}
+
+/** A tinted block, for the few things that have to stand apart from the page around them. */
+@Composable
+fun Panel(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
-    padding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
@@ -119,103 +168,169 @@ fun SectionCard(
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = color,
+        contentColor = contentColor,
         shape = shape,
     ) {
-        Column(Modifier.padding(padding), content = content)
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 
+/** The main thing to do on a screen. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
+fun PrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 52.dp),
+        enabled = enabled && !busy,
+        shape = MaterialTheme.shapes.large,
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            Spacer(Modifier.width(10.dp))
+        }
+        content()
+    }
+}
+
+/** Anything else that can be done there. */
+@Composable
+fun SecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 52.dp),
+        enabled = enabled && !busy,
+        shape = MaterialTheme.shapes.large,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            Spacer(Modifier.width(8.dp))
+        }
+        content()
+    }
+}
+
+/** One option of several. The chosen one is filled in. */
+@Composable
+fun Choice(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, Modifier.widthIn(min = 16.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) },
         modifier = modifier,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        colors = FilterChipDefaults.filterChipColors(
+            labelColor = scheme.onSurface,
+            selectedContainerColor = scheme.primary,
+            selectedLabelColor = scheme.onPrimary,
+        ),
+        border = if (selected) null else BorderStroke(1.dp, scheme.outline),
     )
 }
 
-/** Circular progress with content in the middle. Progress above 1 is drawn as a full ring. */
+/** Whole numbers to choose from, sharing one line equally so none is left over on the next. */
 @Composable
-fun RingProgress(
-    progress: Float,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    strokeWidth: Dp = 12.dp,
-    content: @Composable () -> Unit = {},
-) {
-    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(600), label = "ring")
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val stroke = strokeWidth.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(trackColor, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-            if (animated > 0f) {
-                drawArc(
-                    color, -90f, 360f * animated, false, Offset(inset, inset), arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
+fun NumberChoice(numbers: IntRange, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        numbers.forEach { number ->
+            val on = number == selected
+            Surface(
+                selected = on,
+                onClick = { onSelect(number) },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                shape = MaterialTheme.shapes.small,
+                color = if (on) scheme.primary else Color.Transparent,
+                contentColor = if (on) scheme.onPrimary else scheme.onSurface,
+                border = if (on) null else BorderStroke(1.dp, scheme.outline),
+            ) {
+                Text("$number", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             }
         }
-        content()
     }
 }
 
 @Composable
 fun ProgressBar(
     fraction: Float,
-    color: Color,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     height: Dp = 8.dp,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(500), label = "bar")
+    val shape = RoundedCornerShape(3.dp)
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .clip(CircleShape)
+            .clip(shape)
             .background(trackColor),
     ) {
         Box(
             Modifier
                 .fillMaxWidth(animated)
                 .fillMaxHeight()
-                .clip(CircleShape)
+                .clip(shape)
                 .background(color),
         )
     }
 }
 
-/** Label, amount and a bar against the target. Used for macros. */
+/** Protein, carbs and the like against the day's target: the amount leads, the target explains it. */
 @Composable
-fun MacroBar(label: String, value: Double, target: Double, unit: String, color: Color, modifier: Modifier = Modifier) {
+fun MacroAmount(
+    label: String,
+    grams: Double,
+    target: Int,
+    modifier: Modifier = Modifier,
+    muted: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
     Column(modifier) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Text("${value.roundToInt()}", style = MaterialTheme.typography.titleSmall)
-            Text(
-                " / ${target.roundToInt()} $unit",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        ProgressBar(if (target > 0) (value / target).toFloat() else 0f, color)
+        Text("${grams.roundToInt()} g", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        ProgressBar(
+            if (target > 0) (grams / target).toFloat() else 0f,
+            Modifier.padding(top = 5.dp, bottom = 6.dp),
+            color = LocalContentColor.current,
+            height = 5.dp,
+            trackColor = track,
+        )
+        Text("of $target g ${label.lowercase()}", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }
 
-/** One nutrient against its daily value. Limit nutrients turn to the caution colour past 100%. */
+/** One nutrient against its daily value. A nutrient to limit turns red once it is past 100%. */
 @Composable
-fun NutrientRow(nutrient: Nutrient, amount: Double, target: Double, goodColor: Color, cautionColor: Color) {
+fun NutrientRow(nutrient: Nutrient, amount: Double, target: Double) {
     val pct = if (target > 0) amount / target else 0.0
-    val color = if (nutrient.isLimit && pct > 1.0) cautionColor else goodColor
-    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    val over = nutrient.isLimit && pct > 1.0
+    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(nutrient.label, Modifier.width(112.dp), style = MaterialTheme.typography.bodyMedium)
-        ProgressBar(pct.toFloat(), color, Modifier.weight(1f), height = 6.dp)
+        ProgressBar(
+            pct.toFloat(),
+            Modifier.weight(1f),
+            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            height = 6.dp,
+        )
         Text(
             "${formatAmount(amount)} ${nutrient.unit}",
             Modifier.width(84.dp),
@@ -224,15 +339,15 @@ fun NutrientRow(nutrient: Nutrient, amount: Double, target: Double, goodColor: C
         )
         Text(
             "${(pct * 100).roundToInt()}%",
-            Modifier.width(44.dp),
+            Modifier.width(46.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
         )
     }
 }
 
-/** Shown while the AI is working: a soft pulse and a line that changes every few seconds. */
+/** Shown while the AI is working: a bar being loaded, and a line about what is going on. */
 @Composable
 fun ThinkingIndicator(messages: List<String>, modifier: Modifier = Modifier) {
     var index by remember { mutableIntStateOf(0) }
@@ -242,48 +357,70 @@ fun ThinkingIndicator(messages: List<String>, modifier: Modifier = Modifier) {
             index = (index + 1) % messages.size
         }
     }
-    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "alpha",
+    val load by rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = 0f,
+        targetValue = LOADING_PLATES + 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "plates",
     )
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier
-                .size(64.dp)
-                .alpha(pulse)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-        Spacer(Modifier.height(16.dp))
+    val colors = LocalFormaColors.current.weights
+    Column(modifier.fillMaxWidth()) {
+        LoadedBar(
+            plates = List(LOADING_PLATES) { BarPlate(colors[LOADING_PLATES - 1 - it].fill, 1f - it * 0.13f) },
+            loaded = load.toInt().coerceAtMost(LOADING_PLATES),
+            modifier = Modifier.width(168.dp),
+            height = 72.dp,
+        )
+        Spacer(Modifier.height(20.dp))
         AnimatedContent(
             targetState = messages[index % messages.size],
             transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
             label = "message",
-        ) { message ->
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+        ) { message -> Text(message, style = MaterialTheme.typography.titleLarge) }
+    }
+}
+
+private const val LOADING_PLATES = 5
+
+/** Something the coach says. The same speech bubble wherever it says it. */
+@Composable
+fun CoachNote(
+    text: String,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = CoachBubble,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+            }
+            MarkdownText(text)
+            content?.invoke(this)
         }
     }
 }
+
+/** Square at the corner the words come from. */
+val CoachBubble = RoundedCornerShape(topStart = 3.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+val UserBubble = RoundedCornerShape(topStart = 18.dp, topEnd = 3.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
 
 @Composable
 fun ErrorNotice(message: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
     ) {
         Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            Icon(Icons.Rounded.ErrorOutline, null)
             Spacer(Modifier.width(10.dp))
             Text(
                 message,
@@ -291,10 +428,9 @@ fun ErrorNotice(message: String, modifier: Modifier = Modifier, actionLabel: Str
                     .weight(1f)
                     .padding(vertical = 6.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
             )
             if (actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) { Text(actionLabel, color = MaterialTheme.colorScheme.onErrorContainer) }
+                TextButton(onClick = onAction) { Text(actionLabel, color = LocalContentColor.current) }
             }
         }
     }
@@ -303,77 +439,44 @@ fun ErrorNotice(message: String, modifier: Modifier = Modifier, actionLabel: Str
 /** Prompt to finish setting up an AI provider, shown wherever an AI feature would otherwise fail. */
 @Composable
 fun ApiKeyNotice(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onOpenSettings),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Set up your AI coach",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    "Choose a provider and add its key in Settings. Meal analysis, workouts and chat all run on it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-        }
+    Panel(modifier) {
+        Text("Your coach needs an AI provider", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Meal estimates, sessions and chat all run on it. Pick one and add its key.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton(onClick = onOpenSettings) { Text("Set up your coach") }
     }
 }
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(vertical = 12.dp),
     ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** A figure and what it counts. */
 @Composable
-fun StatTile(value: String, label: String, icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Icon(icon, null, Modifier.size(20.dp), tint = tint)
-            Spacer(Modifier.height(8.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
