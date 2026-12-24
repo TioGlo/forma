@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,15 +60,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.forma.coach.ai.AiProvider
 import app.forma.coach.ai.OnDeviceStatus
-import app.forma.coach.data.AppJson
 import app.forma.coach.data.EquipmentItem
 import app.forma.coach.data.EquipmentPresets
 import app.forma.coach.data.Profile
 import app.forma.coach.ui.components.BarPlate
 import app.forma.coach.ui.components.Choice
+import app.forma.coach.ui.components.DietEditor
 import app.forma.coach.ui.components.LoadedBar
 import app.forma.coach.ui.components.PrimaryButton
 import app.forma.coach.ui.components.ProfileEditor
+import app.forma.coach.ui.components.ProfileSaver
 import app.forma.coach.ui.nav.appContainer
 import app.forma.coach.ui.theme.LocalFormaColors
 import kotlinx.coroutines.Dispatchers
@@ -77,12 +77,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val ProfileSaver = Saver<Profile, String>(
-    save = { AppJson.encodeToString(it) },
-    restore = { runCatching { AppJson.decodeFromString<Profile>(it) }.getOrNull() },
-)
-
 private val EquipmentSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
+/** The steps after the welcome page: about you, how you eat, what's at home, connect your coach. */
+private const val STEPS = 4
 
 class OnboardingKeyHolder : ViewModel() {
     val claudeKey = mutableStateOf("")
@@ -143,14 +141,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
             .imePadding(),
     ) {
         if (step > 0) {
-            // Three steps, three plates.
+            // Four steps, four plates.
             LoadedBar(
-                plates = listOf(colors.weights[4], colors.weights[3], colors.weights[1]).mapIndexed { i, c -> BarPlate(c.fill, 1f - i * 0.18f) },
+                plates = listOf(7, 4, 3, 1).mapIndexed { i, weight -> BarPlate(colors.weights[weight].fill, 1f - i * 0.15f) },
                 loaded = step,
                 modifier = Modifier
                     .padding(start = 20.dp, top = 20.dp)
-                    .width(76.dp)
-                    .clearAndSetSemantics { contentDescription = "Step $step of 3" },
+                    .width(96.dp)
+                    .clearAndSetSemantics { contentDescription = "Step $step of $STEPS" },
                 height = 32.dp,
             )
         }
@@ -169,6 +167,10 @@ fun OnboardingScreen(onDone: () -> Unit) {
                         ProfileEditor(profile, { profile = it }, full = false)
                     }
                     2 -> {
+                        Heading("How do you eat?", "Your coach only suggests food that fits. Skip anything that doesn't apply; you can change it in Settings.")
+                        DietEditor(profile, { profile = it })
+                    }
+                    3 -> {
                         Heading("What's at home?", "Pick everything you can train with. Sessions are built only from this. Afterwards, add the weights you have under Train, in Your equipment, so your trainer can set real loads.")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             EquipmentPresets.forEach { preset ->
@@ -211,11 +213,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 TextButton(onClick = { step-- }) { Text("Back") }
                 Spacer(Modifier.weight(1f))
             }
-            PrimaryButton(onClick = { if (step < 3) step++ else finish() }, modifier = if (step == 0) Modifier.weight(1f) else Modifier) {
+            PrimaryButton(onClick = { if (step < STEPS) step++ else finish() }, modifier = if (step == 0) Modifier.weight(1f) else Modifier) {
                 Text(
                     when {
                         step == 0 -> "Set me up"
-                        step < 3 -> "Continue"
+                        step < STEPS -> "Continue"
                         !connected -> "Skip for now"
                         else -> "Start training"
                     },

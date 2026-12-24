@@ -7,6 +7,7 @@ An Android app that works as a nutrition coach and a home personal trainer. The 
 - **Weights that go up.** List the weights you have (each dumbbell, kettlebell, bar load). During a session you confirm the weight on every set, and the trainer plans the next step from what you logged: up to your next weight when you hit every rep, more reps or a slower tempo when the jump is too big. Each lift shows where it started and where it is now.
 - **Samsung Health.** Through Health Connect, Forma reads steps, sleep, weight, resting heart rate and workouts recorded elsewhere, and writes your meals (with nutrients) and finished sessions back.
 - **A coach to talk to.** Chat that knows your meals, training history, targets and health data, plus a short daily insight.
+- **Food ideas that fit how you eat.** Say once whether you eat everything or are pescatarian, vegetarian, vegan, halal or kosher, tick any allergies or foods you leave out, and add anything else in your own words. The coach treats all of it as a firm rule in chat, in the daily insight and in meal notes, and reads an ambiguous photo (a burger, the milk in a coffee) as the version you would eat.
 
 ## Install
 
@@ -46,7 +47,7 @@ Kotlin and Jetpack Compose, single module, no backend.
 | Gemini API (REST, `generateContent`) | `ai/GeminiBackend.kt` |
 | Gemini Nano on the phone (ML Kit GenAI Prompt API) | `ai/OnDeviceAi.kt` |
 | Prompts and JSON schemas for structured output | `ai/Prompts.kt`, `ai/Schemas.kt` |
-| What the AI is told about the user on each call | `ai/CoachContext.kt` |
+| What the AI is told about the user on each call | `ai/CoachContext.kt`, `ai/DietText.kt` |
 | Health Connect | `health/HealthConnectManager.kt` |
 | Storage (Room, DataStore, Keystore-encrypted key) | `data/` |
 | Colours, type and weight-plate colours | `ui/theme/Theme.kt` |
@@ -62,6 +63,13 @@ Meal analysis, workout plans, exercise swaps and post-session debriefs use struc
 - The player logs the weight with each set. It starts at the prescribed weight, or at the last weight lifted on that exercise, carries from set to set, and steps along the owned weights. The finish screen lists every weighted exercise once more so a weight can be filled in or corrected before saving.
 - What the trainer reads (`ai/TrainingText.kt`): the owned weights, each recent session with the weight per set, and `lift_progress`, the last four sessions of every lift by name. The debrief is also told how each lift compares with the time before.
 - An exercise is matched across sessions by its name, ignoring case, punctuation and a plural s. The trainer is asked to keep the names of the main lifts stable for that reason.
+
+### How the user eats
+
+- The profile holds a way of eating, a set of foods left out and free notes (`data/Diet.kt`). The way of eating is empty until the user answers, which is not the same as eating everything: until then the home screen asks, and the coach is told not to assume meat, fish, dairy or eggs.
+- `ai/DietText.kt` writes this into the `how_they_eat` block of every request, with a one-line form for the on-device model. A food the way of eating already rules out is not listed twice.
+- The prompts that can name a food (meal analysis, daily insight, chat) carry the rules for using it: every suggestion fits, foods outside the limits are not mentioned, and a logged meal is still recorded as what it is.
+- Changing how you eat clears today's insight, since it may name a food that no longer fits.
 
 Claude requests opt in to Anthropic's server-side fallback, so if a safety classifier declines a request on the chosen model the API retries it on another model instead of returning a refusal.
 

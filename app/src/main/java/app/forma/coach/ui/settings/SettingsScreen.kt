@@ -72,6 +72,7 @@ import app.forma.coach.health.HealthAvailability
 import app.forma.coach.ui.components.FormaTopBar
 import app.forma.coach.ui.components.NumberField
 import app.forma.coach.ui.components.PrimaryButton
+import app.forma.coach.ui.components.DietEditor
 import app.forma.coach.ui.components.ProfileEditor
 import app.forma.coach.ui.components.SecondaryButton
 import app.forma.coach.ui.components.Section
@@ -483,6 +484,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                         TextButton(onClick = { vm.setProfile(state.profile.copy(customTargets = null)) }) { Text("Back to automatic") }
                     }
                 }
+            }
+
+            // --- Food -----------------------------------------------------------------------
+            Section("How you eat") {
+                Text(
+                    "Your coach is told this with every request and only suggests food that fits.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                DietEditor(state.profile, vm::setProfile)
             }
 
             // --- Profile --------------------------------------------------------------------

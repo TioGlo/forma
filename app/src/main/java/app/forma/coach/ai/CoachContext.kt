@@ -40,7 +40,7 @@ class CoachContextBuilder(
 
     /**
      * [compact] gives the few lines that matter most, for a model with very little room: who the
-     * user is, what they own, today's food so far and how the last two sessions went.
+     * user is, how they eat, what they own, today's food so far and how the last two sessions went.
      */
     suspend fun build(compact: Boolean = false): String = if (compact) buildCompact() else buildFull()
 
@@ -56,6 +56,7 @@ class CoachContextBuilder(
             append("Age ${profile.age}, ${profile.sex.label.lowercase()}, ${formatAmount(profile.weightKg)} kg. ")
             appendLine("Goal: ${profile.goal.label}. Training experience: ${profile.experience.label}.")
             if (profile.limitations.isNotBlank()) appendLine("Limitations: ${profile.limitations.take(160)}")
+            append(dietText(profile, compact = true))
             val kit = equipment.joinToString { item ->
                 if (item.weightsKg.isEmpty()) item.name
                 else "${item.name} (${item.weightsKg.joinToString("/") { weightNumberText(it, profile.useImperial) }} ${weightUnit(profile.useImperial)})"
@@ -96,12 +97,16 @@ class CoachContextBuilder(
             appendLine("Aims to train ${profile.sessionsPerWeek} times a week, about ${profile.sessionMinutes} minutes a session.")
             appendLine("Prefers ${if (profile.useImperial) "imperial units (lb, in)" else "metric units (kg, cm)"}.")
             appendLine("Limitations or injuries: ${profile.limitations.ifBlank { "none reported" }}")
-            appendLine("Diet notes: ${profile.dietNotes.ifBlank { "none" }}")
             appendLine(
                 "Daily targets: ${targets.calories} kcal, ${targets.proteinG} g protein, " +
                     "${targets.carbsG} g carbs, ${targets.fatG} g fat",
             )
             appendLine("</user_profile>")
+            appendLine()
+
+            appendLine("<how_they_eat>")
+            append(dietText(profile))
+            appendLine("</how_they_eat>")
             appendLine()
 
             appendLine("<equipment>")

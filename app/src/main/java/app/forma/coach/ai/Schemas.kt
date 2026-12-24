@@ -37,11 +37,11 @@ internal object Schemas {
 
     val meal: Map<String, Any?> = obj(
         "is_food" to bool("False only when there is nothing edible to analyze."),
-        "meal_name" to str("Short name for the meal as a whole, e.g. \"Chicken burrito bowl\"."),
+        "meal_name" to str("Short name for the meal as a whole, e.g. \"Bean burrito bowl\"."),
         "summary" to str("One or two sentences describing what you identified."),
         "items" to arr(
             obj(
-                "name" to str("The food or drink, e.g. \"Grilled chicken thigh\"."),
+                "name" to str("The food or drink, e.g. \"Roasted sweet potato\"."),
                 "portion" to str("Household measure plus weight, e.g. \"1 cup (about 160 g)\"."),
                 "grams" to num("Estimated weight of the portion in grams (millilitres for drinks)."),
                 "nutrients" to nutrients,

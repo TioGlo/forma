@@ -43,7 +43,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import app.forma.coach.data.MealType
 import app.forma.coach.data.Nutrient
 import app.forma.coach.data.NutrientValues
 import app.forma.coach.data.Profile
+import app.forma.coach.data.dietStated
 import app.forma.coach.data.TrainingStats
 import app.forma.coach.data.Workout
 import app.forma.coach.data.WorkoutStatus
@@ -80,6 +83,8 @@ import app.forma.coach.data.trainingStats
 import app.forma.coach.data.weightKg
 import app.forma.coach.health.HealthSnapshot
 import app.forma.coach.ui.components.ApiKeyNotice
+import app.forma.coach.ui.components.DietDialog
+import app.forma.coach.ui.components.DietNotice
 import app.forma.coach.ui.components.CoachNote
 import app.forma.coach.ui.components.ErrorNotice
 import app.forma.coach.ui.components.MacroAmount
@@ -175,6 +180,10 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    fun setDiet(from: Profile) {
+        viewModelScope.launch { c.settings.updateProfile { it.copy(diet = from.diet, avoid = from.avoid, dietNotes = from.dietNotes) } }
+    }
+
     fun refreshInsight() {
         if (transient.value.insightLoading) return
         transient.update { it.copy(insightLoading = true, insightError = null) }
@@ -203,6 +212,7 @@ fun TodayScreen(
     }
 
     val scroll = rememberScrollState()
+    var askDiet by rememberSaveable { mutableStateOf(false) }
     var fieldHeight by remember { mutableIntStateOf(0) }
     val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
     val fieldAtTop by remember(statusBar) { derivedStateOf { scroll.value < fieldHeight - statusBar } }
@@ -225,6 +235,7 @@ fun TodayScreen(
                 verticalArrangement = Arrangement.spacedBy(34.dp),
             ) {
                 if (state.loaded && !state.hasKey) ApiKeyNotice(onOpenSettings)
+                if (state.loaded && !state.profile.dietStated) DietNotice(onSet = { askDiet = true })
                 Training(state, onOpenTrain, onOpenWorkout)
                 Insight(state, vm::refreshInsight, onOpenCoach)
                 state.health?.takeIf { !it.isEmpty }?.let { Health(it, state.profile.useImperial) }
@@ -237,6 +248,13 @@ fun TodayScreen(
                 .windowInsetsTopHeight(WindowInsets.statusBars)
                 .background(if (fieldAtTop) LocalFormaColors.current.field else MaterialTheme.colorScheme.background),
         )
+    }
+
+    if (askDiet) {
+        DietDialog(state.profile, onDismiss = { askDiet = false }) {
+            vm.setDiet(it)
+            askDiet = false
+        }
     }
 }
 

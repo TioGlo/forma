@@ -12,6 +12,8 @@ Words in the newest user message change the answer: "simulate overload", "simula
 Workout plans take their dumbbell weights from the context the app sends, the way the real trainer is
 told to: a weight the user owns or has logged, one step up after a session where every rep was done,
 and no number at all when nothing says which weights they have.
+Food follows the context too: when it says the user is vegan or vegetarian, the meal is read as tofu
+rather than chicken and every food suggested fits.
 The key changes it too: a Claude key starting sk-ant-bad or a Gemini key starting bad is rejected,
 and a Gemini key containing noformat, noschema or nothink makes the server refuse the newest
 schema field, every schema field, or thinking levels, as an older API version would.
@@ -32,7 +34,7 @@ def canned(schema, last, system=""):
     """The reply for a structured request, chosen by what the schema asks for."""
     props = schema["properties"]
     if "is_food" in props:
-        return meal(schema, last)
+        return meal(schema, last, system)
     if "blocks" in props:
         return workout(schema, last, system)
     if "exercise" in props:
@@ -55,10 +57,32 @@ def schema_from_outline(text):
     return to_schema(outline)
 
 
-def meal(schema, body_text):
+def eats(system):
+    """The way of eating in the app's context: "vegan", "everything", "unstated" and so on, or "" with no context."""
+    found = re.search(r"^(?:Way of eating|Eats): ([^.(,\n]*)", system, re.M)
+    if not found:
+        return ""
+    words = found.group(1).lower()
+    return "unstated" if words.startswith("not") else "everything" if "everything" in words else words.split()[0]
+
+
+def meal(schema, body_text, system=""):
     if "not food" in body_text.lower():
         return {"is_food": False, "meal_name": "", "summary": "I can't see anything edible here.", "items": [],
                 "confidence": "low", "assumptions": "", "coach_note": ""}
+    if eats(system) in ("vegan", "vegetarian"):
+        # The same bowl as below, read the way the app tells the model to read it for someone who eats no meat.
+        bowl = meal(schema, body_text)
+        bowl["meal_name"] = "Tofu, rice and broccoli bowl"
+        bowl["summary"] = "Grilled firm tofu over white rice with steamed broccoli and a drizzle of olive oil."
+        bowl["items"][0] = {
+            "name": "Grilled firm tofu", "portion": "about 150 g", "grams": 150,
+            "nutrients": nutrients(schema, calories=216, protein_g=26, carbs_g=4.2, fat_g=13, saturated_fat_g=1.9,
+                                   fiber_g=3.5, sodium_mg=21, potassium_mg=355, calcium_mg=1020, iron_mg=4,
+                                   magnesium_mg=87, zinc_mg=2.4, folate_mcg=44, vitamin_b6_mg=0.1)}
+        bowl["assumptions"] = "I took the grilled pieces to be firm tofu, since that fits how you eat, and assumed about a teaspoon of oil in total."
+        bowl["coach_note"] = "A solid protein hit for your goal, and the tofu covers calcium too. Add fruit or a handful of nuts later for vitamin C and healthy fats."
+        return bowl
     return {
         "is_food": True,
         "meal_name": "Chicken, rice and broccoli bowl",
@@ -177,7 +201,15 @@ def debrief(schema, body_text):
 
 
 CHAT = ("You're on track today. **Protein** is the gap: you're about 45 g short.\n\n"
-        "- Greek yoghurt with berries\n- A tin of tuna on toast\n\nEither closes most of it.")
+        "- %s\n- %s\n\nEither closes most of it.")
+PLANTS = ("Soy yoghurt with berries and hemp seeds", "Hummus and chickpeas on toast")
+NO_MEAT = ("Greek yoghurt with berries", "Two eggs on toast")
+FOODS = {"vegan": PLANTS, "unstated": PLANTS, "vegetarian": NO_MEAT, "halal": NO_MEAT, "kosher": NO_MEAT}
+
+
+def chat(system):
+    """The chat reply, with food that fits the way of eating in the context."""
+    return CHAT % FOODS.get(eats(system), ("Greek yoghurt with berries", "A tin of tuna on toast"))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -317,7 +349,10 @@ class Handler(BaseHTTPRequestHandler):
         # "think slowly" holds the stream open with nothing arriving, to test stopping a reply early.
         time.sleep(30 if "think slowly" in last.lower() else 0.8)
         event("content_block_start", {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}})
-        words = CHAT.split(" ")
+        system = body.get("system") or ""
+        if not isinstance(system, str):
+            system = " ".join(block.get("text", "") for block in system)
+        words = chat(system).split(" ")
         for i, w in enumerate(words):
             event("content_block_delta", {"type": "content_block_delta", "index": 1,
                                           "delta": {"type": "text_delta", "text": w + (" " if i < len(words) - 1 else "")}})
@@ -405,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"promptFeedback": {"blockReason": "SAFETY"}, "usageMetadata": usage, "modelVersion": model})
 
         if method == "streamGenerateContent":
-            return self._g_stream(model, last)
+            return self._g_stream(model, last, system)
 
         schema = (fmt or {}).get("text", {}).get("schema") or config.get("responseJsonSchema")
         if schema:
@@ -424,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 "finishReason": "STOP", "index": 0}],
             "usageMetadata": usage, "modelVersion": model, "responseId": "mock"})
 
-    def _g_stream(self, model, last):
+    def _g_stream(self, model, last, system=""):
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")
@@ -446,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
 
         chunk("Thinking about the user's day.", thought=True)
         time.sleep(30 if "think slowly" in last.lower() else 0.8)
-        words = CHAT.split(" ")
+        words = chat(system).split(" ")
         for i, w in enumerate(words):
             final = i == len(words) - 1
             chunk(w + ("" if final else " "), finish="STOP" if final else None)

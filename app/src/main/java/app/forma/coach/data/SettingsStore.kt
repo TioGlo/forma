@@ -67,15 +67,16 @@ class SettingsStore(private val context: Context) {
         p[Keys.insight]?.let { runCatching { AppJson.decodeFromString<DailyInsight>(it) }.getOrNull() }
     }
 
-    suspend fun setProfile(profile: Profile) {
-        context.dataStore.edit { it[Keys.profile] = AppJson.encodeToString(profile) }
-    }
+    suspend fun setProfile(profile: Profile) = updateProfile { profile }
 
     suspend fun updateProfile(change: (Profile) -> Profile) {
         context.dataStore.edit { p ->
             val current = p[Keys.profile]?.let { runCatching { AppJson.decodeFromString<Profile>(it) }.getOrNull() }
                 ?: Profile()
-            p[Keys.profile] = AppJson.encodeToString(change(current))
+            val changed = change(current)
+            p[Keys.profile] = AppJson.encodeToString(changed)
+            // Today's insight may name foods that no longer fit, so it is written again on request.
+            if (!changed.eatsLike(current)) p.remove(Keys.insight)
         }
     }
 

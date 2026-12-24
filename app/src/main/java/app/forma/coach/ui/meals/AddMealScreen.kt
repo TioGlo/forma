@@ -365,7 +365,7 @@ private fun ComposeStage(state: AddMealState, vm: AddMealViewModel, onOpenSettin
             value = state.description,
             onValueChange = vm::setDescription,
             label = { Text(if (state.photo == null) "Describe the meal" else "Add a sentence (optional)") },
-            placeholder = { Text("e.g. chicken stir-fry with rice, cooked in sesame oil. I ate about half.") },
+            placeholder = { Text("e.g. vegetable stir-fry with rice, cooked in sesame oil. I ate about half.") },
             minLines = 3,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),

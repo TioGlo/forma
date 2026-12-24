@@ -10,19 +10,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.forma.coach.data.ActivityLevel
+import app.forma.coach.data.AppJson
+import app.forma.coach.data.Diet
 import app.forma.coach.data.Experience
 import app.forma.coach.data.Goal
 import app.forma.coach.data.Profile
 import app.forma.coach.data.Sex
+import app.forma.coach.data.avoidChoices
 import app.forma.coach.data.cmToIn
 import app.forma.coach.data.inToCm
 import app.forma.coach.data.kgToLb
@@ -52,7 +64,7 @@ fun FieldLabel(text: String) {
 
 /**
  * Edits a [Profile]. The basics are always shown; [full] adds the fields that matter once someone
- * is using the app (activity level, schedule, limitations, diet notes).
+ * is using the app (activity level, schedule, limitations). How they eat has its own [DietEditor].
  */
 @Composable
 fun ProfileEditor(profile: Profile, onChange: (Profile) -> Unit, full: Boolean, modifier: Modifier = Modifier) {
@@ -174,15 +186,79 @@ fun ProfileEditor(profile: Profile, onChange: (Profile) -> Unit, full: Boolean, 
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = profile.dietNotes,
-                onValueChange = { onChange(profile.copy(dietNotes = it.take(400))) },
-                label = { Text("Diet notes") },
-                placeholder = { Text("e.g. vegetarian, lactose intolerant, usually skip breakfast") },
-                minLines = 2,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+    }
+}
+
+/** Keeps a profile being edited through rotation and a trip out of the app. */
+val ProfileSaver = Saver<Profile, String>(
+    save = { AppJson.encodeToString(it) },
+    restore = { runCatching { AppJson.decodeFromString<Profile>(it) }.getOrNull() },
+)
+
+/** Shown until the user has said how they eat, since the coach can only guess until then. */
+@Composable
+fun DietNotice(onSet: () -> Unit, modifier: Modifier = Modifier) {
+    Panel(modifier) {
+        Text("How do you eat?", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Vegan, halal, an allergy, nothing at all: tell your coach once and every food idea will fit.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton(onClick = onSet) { Text("Set how I eat") }
+    }
+}
+
+@Composable
+fun DietDialog(initial: Profile, onDismiss: () -> Unit, onSave: (Profile) -> Unit) {
+    var draft by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("How you eat") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                DietEditor(draft, { draft = it })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(draft) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * How the user eats: a way of eating, the single foods they leave out on top of it, and room for
+ * whatever the choices do not cover. The coach treats all three as rules for any food it suggests.
+ */
+@Composable
+fun DietEditor(profile: Profile, onChange: (Profile) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column {
+            FieldLabel("Way of eating")
+            ChipGroup(Diet.entries, profile.diet, { it.label }, { onChange(profile.copy(diet = it)) })
+        }
+
+        Column {
+            FieldLabel("Allergies and foods you leave out")
+            // Whatever the way of eating already rules out is not asked about again.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                avoidChoices(profile.diet).forEach { food ->
+                    val on = food in profile.avoid
+                    Choice(on, { onChange(profile.copy(avoid = if (on) profile.avoid - food else profile.avoid + food)) }, food.label)
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = profile.dietNotes,
+            onValueChange = { onChange(profile.copy(dietNotes = it.take(400))) },
+            label = { Text("Anything else") },
+            placeholder = { Text("e.g. low FODMAP, no mushrooms, usually skip breakfast") },
+            minLines = 2,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

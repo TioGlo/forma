@@ -339,6 +339,9 @@ data class Profile(
     val experience: Experience = Experience.BEGINNER,
     val activity: ActivityLevel = ActivityLevel.LIGHT,
     val limitations: String = "",
+    /** Null until the user has said how they eat, which is not the same as eating everything. */
+    val diet: Diet? = null,
+    val avoid: Set<FoodAvoid> = emptySet(),
     val dietNotes: String = "",
     val sessionsPerWeek: Int = 3,
     val sessionMinutes: Int = 30,
