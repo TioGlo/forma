@@ -1,0 +1,16 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.keystore
+*.jks
+
+# Request log written by tools/mock_ai_api.py
+tools/requests.jsonl
+
+# Python bytecode from running the tools
+__pycache__/
+*.pyc
