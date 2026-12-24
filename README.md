@@ -13,12 +13,18 @@ An Android app that works as a nutrition coach and a home personal trainer. The 
 
 Requires Android 9 or later.
 
+**From a release.** On the phone, download the APK from the [latest release](https://github.com/TioGlo/forma/releases/latest) and open it. Android asks once to let your browser or file manager install apps, and Play Protect may offer to scan it, because it does not come from the Play Store. Then follow Set up below: the app needs an AI provider, and Gemini's free tier is enough to try it.
+
+**From source.**
+
 ```bash
 ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The release APK is about 8 MB. It is signed with the debug key so it installs straight away; use your own keystore before distributing it. `./gradlew :app:assembleDebug` also works but produces a much larger, unoptimized APK.
+The release APK is about 8 MB. `./gradlew :app:assembleDebug` also works but produces a much larger, unoptimized APK.
+
+The APKs under Releases are signed with the author's development key, and a build you make yourself is signed with your own machine's debug key. Android only installs an update over a copy signed with the same key, so uninstall one before installing the other (that removes the app's data).
 
 Building needs the Android SDK (platform 37) and a JDK 17 or newer for Gradle. Open the folder in Android Studio, or set `sdk.dir` in `local.properties`.
 
