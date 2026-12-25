@@ -104,4 +104,8 @@ Enter any text as the API key, for either provider. A few phrases make the serve
 
 Forma gives general fitness and nutrition guidance, not medical advice. Nutrient values estimated from a photo are approximate. Meals, sessions and health data stay on the phone and are excluded from device backup; a meal photo or the coaching summary is sent to the provider you chose (Anthropic or Google) only when you ask the AI for something, and with the on-device model it is not sent at all.
 
-The typefaces are Anybody and Golos Text, both under the SIL Open Font License. The licences ship in `app/src/main/assets/licenses/`.
+## Licence
+
+Forma's code is under the MIT licence: see [LICENSE](LICENSE).
+
+The typefaces are Anybody and Golos Text, both under the SIL Open Font License, not MIT. Their licences ship in `app/src/main/assets/licenses/`.
