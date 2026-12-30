@@ -15,8 +15,8 @@ android {
         applicationId = "app.forma.coach"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         // Empty means the real Claude API. Only debug builds can override it (see below).
         buildConfigField("String", "API_BASE_URL", "\"\"")
     }

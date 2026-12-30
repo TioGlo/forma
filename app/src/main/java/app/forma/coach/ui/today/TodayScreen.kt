@@ -2,6 +2,7 @@
 
 package app.forma.coach.ui.today
 
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,15 +53,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import app.forma.coach.AppContainer
 import app.forma.coach.data.DailyInsight
@@ -98,9 +103,12 @@ import app.forma.coach.ui.nav.appViewModel
 import app.forma.coach.ui.theme.LocalFormaColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,6 +119,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** How often Health Connect is read again while Today is on screen. */
+private const val HEALTH_REFRESH_MILLIS = 60_000L
 
 data class TodayState(
     val loaded: Boolean = false,
@@ -173,8 +184,12 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
         d.copy(insightLoading = t.insightLoading, insightError = t.insightError, health = t.health)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayState())
 
+    private var healthRead: Job? = null
+
+    /** Reads Health Connect again, unless a read is already on its way. */
     fun refreshHealth() {
-        viewModelScope.launch {
+        if (healthRead?.isActive == true) return
+        healthRead = viewModelScope.launch {
             val snapshot = runCatching { c.health.snapshot() }.getOrNull()
             transient.update { it.copy(health = snapshot) }
         }
@@ -206,9 +221,16 @@ fun TodayScreen(
 ) {
     val vm = appViewModel { c, _ -> TodayViewModel(c) }
     val state by vm.state.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(Unit) {
-        vm.refreshHealth()
-        onPauseOrDispose { }
+    // Health data comes from other apps, so nothing announces a change: read it each time this
+    // screen comes to the front, and again every minute for as long as it stays there.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                vm.refreshHealth()
+                delay(HEALTH_REFRESH_MILLIS)
+            }
+        }
     }
 
     val scroll = rememberScrollState()
@@ -548,5 +570,12 @@ private fun Health(health: HealthSnapshot, imperial: Boolean) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val checkedAt = DateFormat.getTimeFormat(LocalContext.current).format(Date(health.readAtMillis))
+        Text(
+            "Checked at $checkedAt.",
+            Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

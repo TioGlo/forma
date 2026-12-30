@@ -47,6 +47,8 @@ data class HealthSnapshot(
     val weightAtMillis: Long? = null,
     val restingHeartRate: Long? = null,
     val recentActivities: List<ExternalActivity> = emptyList(),
+    /** When these figures were read from Health Connect. */
+    val readAtMillis: Long = 0,
 ) {
     val isEmpty: Boolean
         get() = stepsToday == null && activeKcalToday == null && sleepMinutes == null &&
@@ -109,8 +111,11 @@ class HealthConnectManager(private val context: Context) {
 
         val zone = ZoneId.systemDefault()
         val now = Instant.now()
-        val startOfDay = LocalDate.now().atStartOfDay(zone).toInstant()
-        val today = TimeRangeFilter.between(startOfDay, now)
+        // The whole calendar day, not midnight until now. Samsung Health keeps the day's steps in one
+        // record that spans the day, and a total only counts the share of a record that lies inside
+        // the range asked for, so asking up to now would report a fraction of the steps taken.
+        val (dayStart, dayEnd) = dayBounds(LocalDate.now(zone), zone)
+        val today = TimeRangeFilter.between(dayStart, dayEnd)
 
         val steps = if (can(StepsRecord::class)) runCatching {
             client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), today))[StepsRecord.COUNT_TOTAL]
@@ -180,6 +185,7 @@ class HealthConnectManager(private val context: Context) {
             weightAtMillis = weight?.time?.toEpochMilli(),
             restingHeartRate = restingHr,
             recentActivities = activities,
+            readAtMillis = now.toEpochMilli(),
         )
     }
 
@@ -293,6 +299,10 @@ class HealthConnectManager(private val context: Context) {
         else -> "Workout"
     }
 }
+
+/** Midnight at the start of [date] and midnight at its end in [zone]: 23 or 25 hours apart when the clocks change. */
+internal fun dayBounds(date: LocalDate, zone: ZoneId): Pair<Instant, Instant> =
+    date.atStartOfDay(zone).toInstant() to date.plusDays(1).atStartOfDay(zone).toInstant()
 
 /** Total minutes covered by [spans], counting any stretch that several of them share only once. */
 internal fun minutesCovered(spans: List<Pair<Instant, Instant>>): Long {

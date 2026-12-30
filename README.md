@@ -13,7 +13,7 @@ An Android app that works as a nutrition coach and a home personal trainer. The 
 
 Requires Android 9 or later.
 
-**From a release.** On the phone, download the APK from the [latest release](https://github.com/TioGlo/forma/releases/latest) and open it. Android asks once to let your browser or file manager install apps, and Play Protect may offer to scan it, because it does not come from the Play Store. Then follow Set up below: the app needs an AI provider, and Gemini's free tier is enough to try it.
+**From a release.** On the phone, download the APK from the [latest release](https://github.com/TioGlo/forma/releases/latest) and open it. Android asks once to let your browser or file manager install apps, and Play Protect may offer to scan it, because it does not come from the Play Store. Then follow Set up below: the app needs an AI provider, and Gemini's free tier is enough to try it. To update later, download the newer APK and open it the same way: Android installs it over the old one and keeps your data.
 
 **From source.**
 
@@ -25,6 +25,13 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 The release APK is about 8 MB. `./gradlew :app:assembleDebug` also works but produces a much larger, unoptimized APK.
 
 The APKs under Releases are signed with the author's development key, and a build you make yourself is signed with your own machine's debug key. Android only installs an update over a copy signed with the same key, so uninstall one before installing the other (that removes the app's data).
+
+**Publishing an update.** A new release installs over the last one only if it is signed with that same key and has a higher `versionCode`. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, build on the machine that holds the key (`~/.android/debug.keystore`; keep a copy of that file, because a release signed with any other key cannot update an installed copy), and check the certificate before uploading:
+
+```bash
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+# certificate SHA-256 digest: 9ecd3bbb32e0aaabe28272d45ab13a895382c7df77e570c36809a05e177f4f71
+```
 
 Building needs the Android SDK (platform 37) and a JDK 17 or newer for Gradle. Open the folder in Android Studio, or set `sdk.dir` in `local.properties`.
 
@@ -40,7 +47,7 @@ Building needs the Android SDK (platform 37) and a JDK 17 or newer for Gradle. O
 
    Keys are encrypted with the Android Keystore and only ever sent to the provider they belong to.
 2. **Model.** For Claude: Opus 5.6 by default, with Sonnet 5.6 and Haiku 5.5 selectable if you want faster or cheaper replies. Opus 5.6 requires your Anthropic organization to allow 30-day data retention. For Gemini: 3.8 Flash by default, with 3.5 Flash-Lite, Helium, or any model ID you type.
-3. **Samsung Health (optional).** In Forma: Settings, then Connect, and allow the data types. In Samsung Health: Settings, then Health Connect, and allow it to share data. Samsung Health's steps, sleep and workouts then show up in Forma, and what you log in Forma shows up in Samsung Health. On Android 13 and older, install the Health Connect app from Google Play first.
+3. **Samsung Health (optional).** In Forma: Settings, then Connect, and allow the data types. In Samsung Health: Settings, then Health Connect, and allow it to share data. Samsung Health's steps, sleep and workouts then show up in Forma, and what you log in Forma shows up in Samsung Health. Forma reads Health Connect each time the Today screen comes to the front and once a minute while it stays there, and shows when it last checked. A figure that is behind Samsung Health has not reached Health Connect yet; Samsung Health decides when it passes data on. On Android 13 and older, install the Health Connect app from Google Play first.
 
 ## How it is built
 
@@ -89,7 +96,7 @@ Gemini Nano has room for about 4,000 tokens of prompt and reply together and is 
 ./gradlew :app:testDebugUnitTest
 ```
 
-Unit tests cover target calculations, workout step sequencing, streak logic, the rules that protect logged sessions (an in-progress session is never deleted or rewritten, and a session's end time is when training stopped), sleep from overlapping sources, agreement between the schemas sent to the AI and the classes that decode its replies, the Gemini request and response format (including errors and blocked replies), and the clean-up applied to plans from a model that isn't held to the schema.
+Unit tests cover target calculations, workout step sequencing, streak logic, the rules that protect logged sessions (an in-progress session is never deleted or rewritten, and a session's end time is when training stopped), sleep from overlapping sources, the day that step totals are read for, agreement between the schemas sent to the AI and the classes that decode its replies, the Gemini request and response format (including errors and blocked replies), and the clean-up applied to plans from a model that isn't held to the schema.
 
 To run the whole app without an API key or spending credits, `tools/mock_ai_api.py` stands in for the Claude API and the Gemini API with canned replies and logs every request it receives:
 
